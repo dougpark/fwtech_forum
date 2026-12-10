@@ -4,8 +4,8 @@ import { magicTokens, sessions, users, userLoginEmails } from '../db/schema';
 import { APP_SLUG } from './config';
 
 export const SESSION_COOKIE = `${APP_SLUG}_session`;
-export const SESSION_DAYS = 400;
-export const SESSION_RENEW_THRESHOLD_DAYS = 300;
+export const SESSION_DAYS = 30;
+export const SESSION_RENEW_THRESHOLD_DAYS = 15;
 const MAGIC_LINK_MINUTES = 15;
 const APPROVAL_LINK_HOURS = 48;
 const MAX_CODE_ATTEMPTS = 5;

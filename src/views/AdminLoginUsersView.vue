@@ -6,6 +6,7 @@ import BaseInput from '../components/ui/BaseInput.vue';
 interface LoginUser {
   id: number;
   email: string;
+  fullName: string | null;
   displayName: string;
   isSuspended: boolean;
   isMember: boolean;
@@ -42,6 +43,9 @@ const logs = ref<LogEntry[]>([]);
 const error = ref('');
 const message = ref('');
 const createdLink = ref<{ userId: number; url: string; expiresInHours: number } | null>(null);
+const editingProfileUserId = ref<number | null>(null);
+const editFullName = ref('');
+const editDisplayName = ref('');
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
 async function loadLoginUsers() {
@@ -198,6 +202,32 @@ async function copyLoginLink(user: LoginUser) {
   }
 }
 
+function startEditProfile(user: LoginUser) {
+  editingProfileUserId.value = user.id;
+  editFullName.value = user.fullName ?? '';
+  editDisplayName.value = user.displayName !== user.email ? user.displayName : (user.fullName ?? '');
+}
+
+async function saveProfile(user: LoginUser) {
+  error.value = '';
+  message.value = '';
+  const response = await fetch(`/api/admin/users/${user.id}/profile`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fullName: editFullName.value, displayName: editDisplayName.value }),
+  });
+  const data = await response.json() as { error?: string; fullName?: string | null; displayName?: string | null };
+  if (!response.ok) {
+    error.value = data.error ?? 'Unable to update user name.';
+    return;
+  }
+  user.fullName = data.fullName ?? null;
+  user.displayName = data.displayName || data.fullName || user.email;
+  editingProfileUserId.value = null;
+  message.value = 'User name updated.';
+  loadLogs();
+}
+
 function formatDate(value: string | null): string {
   return value ? new Date(value).toLocaleString() : 'Never';
 }
@@ -210,6 +240,7 @@ function formatDetails(entry: LogEntry): string {
     case 'grant_membership': return 'granted membership';
     case 'revoke_membership': return 'removed membership';
     case 'create_user': return 'created the account';
+    case 'update_profile': return 'updated profile name';
     case 'revoke_session': return 'revoked a session';
     case 'magic_link_dispatch': return 'sent a sign-in link';
     case 'magic_link_copy': return 'copied a sign-in link';
@@ -242,7 +273,10 @@ onMounted(() => {
       <div v-for="user in loginUsers" :key="user.id" class="rounded-3xl border border-theme-border bg-surface p-5 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p class="font-medium text-content">{{ user.displayName }}</p>
+            <p class="font-medium text-content">
+              {{ user.displayName }}
+              <span v-if="user.fullName && user.fullName !== user.displayName" class="text-xs font-normal text-content-muted">({{ user.fullName }})</span>
+            </p>
             <p class="text-xs text-content-muted">{{ user.email }}</p>
           </div>
           <div class="flex flex-wrap items-center gap-4 text-xs text-content-muted">
@@ -259,6 +293,9 @@ onMounted(() => {
             </button>
           </div>
           <div class="flex flex-wrap items-center gap-2">
+            <button type="button" class="rounded-full border border-theme-border px-3 py-1.5 text-sm font-medium hover:bg-app-bg" @click="editingProfileUserId === user.id ? (editingProfileUserId = null) : startEditProfile(user)">
+              {{ editingProfileUserId === user.id ? 'Cancel' : 'Edit Name' }}
+            </button>
             <button type="button" class="rounded-full border border-theme-border px-3 py-1.5 text-sm font-medium hover:bg-app-bg" @click="toggleMembership(user)">
               {{ user.isMember ? 'Remove Membership' : 'Make Member' }}
             </button>
@@ -289,6 +326,18 @@ onMounted(() => {
             </button>
           </div>
         </div>
+
+        <form v-if="editingProfileUserId === user.id" class="mt-4 grid grid-cols-1 gap-3 border-t border-theme-border pt-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end" @submit.prevent="saveProfile(user)">
+          <label class="block text-xs font-medium text-content">
+            Full name
+            <input v-model="editFullName" type="text" maxlength="100" class="mt-1 w-full rounded-xl border border-theme-border bg-surface px-3 py-2 text-base text-content focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 sm:text-sm" />
+          </label>
+          <label class="block text-xs font-medium text-content">
+            Display name
+            <input v-model="editDisplayName" type="text" maxlength="100" placeholder="Defaults to full name" class="mt-1 w-full rounded-xl border border-theme-border bg-surface px-3 py-2 text-base text-content focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 sm:text-sm" />
+          </label>
+          <button type="submit" class="rounded-full bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:opacity-90">Save Name</button>
+        </form>
 
         <div v-if="createdLink?.userId === user.id" class="mt-4 border-t border-theme-border pt-4">
           <input :value="createdLink.url" readonly type="text" aria-label="Sign-in link" class="w-full rounded-xl border border-theme-border bg-surface px-4 py-3 text-sm text-content" @focus="($event.target as HTMLInputElement).select()" />

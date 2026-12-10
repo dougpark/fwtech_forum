@@ -50,10 +50,28 @@ account.put('/account/login-emails', async (c) => {
 });
 
 account.put('/account/profile', async (c) => {
-    const body = await c.req.json<{ displayName?: string }>().catch(() => ({} as { displayName?: string }));
-    const displayName = body.displayName?.trim().slice(0, 100) || null;
-    await getDb(c).update(users).set({ displayName, updatedAt: new Date() }).where(eq(users.id, c.get('user').id));
-    return c.json({ displayName });
+    const db = getDb(c);
+    const existing = await db.select({ id: users.id, fullName: users.fullName, displayName: users.displayName })
+        .from(users).where(eq(users.id, c.get('user').id)).get();
+    if (!existing) return c.json({ error: 'User account not found.' }, 404);
+
+    const body = await c.req.json<{ fullName?: string; displayName?: string }>()
+        .catch(() => ({} as { fullName?: string; displayName?: string }));
+
+    if (body.fullName !== undefined && !body.fullName.trim()) {
+        return c.json({ error: 'Full name is required.' }, 400);
+    }
+
+    const fullName = body.fullName !== undefined
+        ? body.fullName.trim().slice(0, 100)
+        : (existing.fullName ?? null);
+    const rawDisplayName = body.displayName !== undefined
+        ? body.displayName.trim().slice(0, 100)
+        : (existing.displayName ?? '');
+    const displayName = rawDisplayName || fullName || null;
+
+    await db.update(users).set({ fullName, displayName, updatedAt: new Date() }).where(eq(users.id, existing.id));
+    return c.json({ fullName, displayName });
 });
 
 export default account;

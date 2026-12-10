@@ -10,7 +10,7 @@ function setupTestDb() {
 
 describe('Rolling Session Auth Tests', () => {
     test('sessionCookie formats HttpOnly Max-Age cookie correctly', () => {
-        const futureDate = new Date(Date.now() + 400 * 24 * 60 * 60_000);
+        const futureDate = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60_000);
         const cookieStr = sessionCookie('test-token', futureDate, true);
         expect(cookieStr).toContain(`${SESSION_COOKIE}=test-token`);
         expect(cookieStr).toContain('Path=/');
@@ -21,11 +21,11 @@ describe('Rolling Session Auth Tests', () => {
     });
 
     test('SESSION_DAYS and SESSION_RENEW_THRESHOLD_DAYS are configured properly', () => {
-        expect(SESSION_DAYS).toBe(400);
-        expect(SESSION_RENEW_THRESHOLD_DAYS).toBe(300);
+        expect(SESSION_DAYS).toBe(30);
+        expect(SESSION_RENEW_THRESHOLD_DAYS).toBe(15);
     });
 
-    test('findUserBySession does not renew session if remaining lifetime is > 300 days', async () => {
+    test('findUserBySession does not renew session if remaining lifetime is > 15 days', async () => {
         const db = setupTestDb();
         const rawSession = 'fresh-session-token';
         const sessionHash = await hashToken(rawSession);
@@ -33,8 +33,8 @@ describe('Rolling Session Auth Tests', () => {
         const [insertedUser] = await db.insert(users).values({ email: 'member@example.com' }).returning();
         if (!insertedUser) throw new Error('User insertion failed');
 
-        // Session created with 350 days remaining (> 300 threshold)
-        const expiresAt = new Date(Date.now() + 350 * 24 * 60 * 60_000);
+        // Session created with 25 days remaining (> 15 threshold)
+        const expiresAt = new Date(Date.now() + 25 * 24 * 60 * 60_000);
         await db.insert(sessions).values({
             id: sessionHash,
             userId: insertedUser.id,
@@ -51,7 +51,7 @@ describe('Rolling Session Auth Tests', () => {
         expect(Math.floor(sessionInDb!.expiresAt.getTime() / 1000)).toBe(Math.floor(expiresAt.getTime() / 1000));
     });
 
-    test('findUserBySession rolls session forward if remaining lifetime is <= 300 days', async () => {
+    test('findUserBySession rolls session forward if remaining lifetime is <= 15 days', async () => {
         const db = setupTestDb();
         const rawSession = 'aging-session-token';
         const sessionHash = await hashToken(rawSession);
@@ -59,8 +59,8 @@ describe('Rolling Session Auth Tests', () => {
         const [insertedUser] = await db.insert(users).values({ email: 'longtime.member@example.com' }).returning();
         if (!insertedUser) throw new Error('User insertion failed');
 
-        // Session created 200 days ago, so only 200 days remaining (<= 300 threshold)
-        const oldExpiresAt = new Date(Date.now() + 200 * 24 * 60 * 60_000);
+        // Session created 20 days ago, so only 10 days remaining (<= 15 threshold)
+        const oldExpiresAt = new Date(Date.now() + 10 * 24 * 60 * 60_000);
         await db.insert(sessions).values({
             id: sessionHash,
             userId: insertedUser.id,
@@ -72,8 +72,8 @@ describe('Rolling Session Auth Tests', () => {
         expect(result?.user.id).toBe(insertedUser.id);
         expect(result?.renewedExpiresAt).toBeDefined();
 
-        // renewedExpiresAt should be ~400 days in the future
-        const expectedMinMs = Date.now() + 399 * 24 * 60 * 60_000;
+        // renewedExpiresAt should be ~30 days in the future
+        const expectedMinMs = Date.now() + 29 * 24 * 60 * 60_000;
         expect(result?.renewedExpiresAt!.getTime()).toBeGreaterThan(expectedMinMs);
 
         // Database expiresAt should be updated to match renewedExpiresAt (within second precision)

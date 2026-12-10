@@ -4,6 +4,7 @@ import account from './routes/account';
 import settingsRoutes from './routes/settings';
 import adminUsers from './routes/admin/users';
 import adminAccessRequests from './routes/admin/access-requests';
+import adminInviteCodes from './routes/admin/invite-codes';
 import adminLogs from './routes/admin/logs';
 import adminStatus from './routes/admin/status';
 import { sameOriginOnly, securityHeaders } from './middleware/security';
@@ -22,6 +23,7 @@ app.route('/api', account);
 app.route('/api', settingsRoutes);
 app.route('/api/admin', adminUsers);
 app.route('/api/admin', adminAccessRequests);
+app.route('/api/admin', adminInviteCodes);
 app.route('/api/admin', adminLogs);
 app.route('/api/admin', adminStatus);
 

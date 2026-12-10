@@ -9,6 +9,7 @@ export const users = sqliteTable(
     {
         id: integer('id').primaryKey({ autoIncrement: true }),
         email: text('email').notNull(),
+        fullName: text('full_name'),
         displayName: text('display_name'),
 
         // Signing in only proves control of an email; membership is the approval gate for app content.
@@ -65,7 +66,7 @@ export const magicTokens = sqliteTable(
     ]
 );
 
-// Long-lived rolling sessions (400 days). id is the SHA-256 of the cookie value.
+// Rolling sessions (30 days). id is the SHA-256 of the cookie value.
 export const sessions = sqliteTable(
     'sessions',
     {
@@ -114,11 +115,48 @@ export const magicLinkRateLimits = sqliteTable(
     }
 );
 
+export const inviteCodes = sqliteTable(
+    'invite_codes',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        code: text('code').notNull(),
+        label: text('label'),
+        maxUses: integer('max_uses'),
+        usesCount: integer('uses_count').notNull().default(0),
+        expiresAt: integer('expires_at', { mode: 'timestamp' }),
+        isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+        createdByUserId: integer('created_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+        createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
+    },
+    (table) => [
+        uniqueIndex('idx_invite_codes_code_unique').on(table.code),
+    ]
+);
+
+export const inviteCodeRedemptions = sqliteTable(
+    'invite_code_redemptions',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        inviteCodeId: integer('invite_code_id')
+            .notNull()
+            .references(() => inviteCodes.id, { onDelete: 'cascade' }),
+        userId: integer('user_id')
+            .notNull()
+            .references(() => users.id, { onDelete: 'cascade' }),
+        redeemedAt: integer('redeemed_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
+    },
+    (table) => [
+        uniqueIndex('idx_invite_code_redemptions_code_user_unique').on(table.inviteCodeId, table.userId),
+        index('idx_invite_code_redemptions_code').on(table.inviteCodeId),
+        index('idx_invite_code_redemptions_user').on(table.userId),
+    ]
+);
+
 // ==========================================
 // AUDIT & SETTINGS
 // ==========================================
 
-export const ACTIVITY_LOG_CATEGORIES = ['access_control', 'access_request', 'user_management', 'settings'] as const;
+export const ACTIVITY_LOG_CATEGORIES = ['access_control', 'access_request', 'user_management', 'settings', 'invite_codes'] as const;
 
 export const activityLogs = sqliteTable(
     'activity_logs',

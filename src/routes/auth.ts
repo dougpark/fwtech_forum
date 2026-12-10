@@ -2,8 +2,9 @@ import { Hono } from 'hono';
 import { and, eq } from 'drizzle-orm';
 import { accessRequests, magicLinkRateLimits, magicTokens, sessions, userLoginEmails, users } from '../db/schema';
 import { completeLogin, createMagicLinkToken, expiredSessionCookie, hashToken, normalizeEmail, sessionCookie, SESSION_COOKIE, verifyCodeAndConsume } from '../lib/auth';
+import { redeemInviteCode } from '../lib/invite-codes';
 import { logEmailFailure, sendAccessRequestAdminNotificationEmail, sendMagicLinkEmail } from '../lib/email';
-import { getDb, getSiteSettings, isValidEmail, mailContext, type AppContext, type DB } from '../lib/context';
+import { getDb, getSiteSettings, isValidEmail, logActivity, mailContext, type AppContext, type DB } from '../lib/context';
 import { getCookie, isMember, requireAuth, type AppEnv } from '../middleware/auth';
 
 const auth = new Hono<AppEnv>();
@@ -98,7 +99,8 @@ auth.get('/auth/me', requireAuth(), async (c) => {
     return c.json({
         user: {
             ...user,
-            displayName: user.displayName || user.email,
+            fullName: user.fullName ?? null,
+            displayName: user.displayName || user.fullName || user.email,
             lastActiveAt: previousLastSeenAt ? new Date(previousLastSeenAt).toISOString() : null,
         },
         matched: isMember(user),
@@ -119,11 +121,55 @@ auth.post('/auth/logout', async (c) => {
 auth.post('/access-requests', requireAuth(), async (c) => {
     const db = getDb(c);
     const user = c.get('user');
-    const body = await c.req.json<{ fullName?: string; message?: string }>().catch(() => ({} as { fullName?: string; message?: string }));
-    const fullName = body.fullName?.trim() ?? '';
+    const body = await c.req.json<{ fullName?: string; message?: string; inviteCode?: string }>()
+        .catch(() => ({} as { fullName?: string; message?: string; inviteCode?: string }));
+    const fullName = body.fullName?.trim().slice(0, 100) ?? '';
     const message = body.message?.trim().slice(0, 1000) || null;
-    if (!fullName) return c.json({ error: 'Your name is required.' }, 400);
-    if (isMember(user)) return c.json({ status: 'approved' });
+    const rawInviteCode = body.inviteCode?.trim() ?? '';
+    if (!fullName) return c.json({ error: 'Your full name is required.' }, 400);
+    if (isMember(user)) {
+        if (!user.fullName || !user.displayName) {
+            await db.update(users).set({
+                fullName: user.fullName || fullName,
+                displayName: user.displayName || fullName,
+                updatedAt: new Date(),
+            }).where(eq(users.id, user.id));
+        }
+        return c.json({ status: 'approved' });
+    }
+
+    if (rawInviteCode) {
+        const redemption = await redeemInviteCode(db, user.id, rawInviteCode);
+        if (!redemption.ok) return c.json({ error: redemption.error }, redemption.status);
+
+        await db.update(users).set({
+            isMember: true,
+            fullName,
+            displayName: user.displayName || fullName,
+            updatedAt: new Date(),
+        }).where(eq(users.id, user.id));
+
+        await db.update(accessRequests).set({
+            status: 'approved',
+            reviewedAt: new Date(),
+            notes: `Auto-approved via invite code ${redemption.inviteCode.code}`,
+        }).where(and(eq(accessRequests.email, user.email), eq(accessRequests.status, 'pending')));
+
+        await logActivity(db, {
+            category: 'invite_codes',
+            action: 'redeem_invite_code',
+            actorUserId: user.id,
+            targetUserId: user.id,
+            details: { inviteCodeId: redemption.inviteCode.id, code: redemption.inviteCode.code },
+        });
+        return c.json({ status: 'approved' });
+    }
+
+    await db.update(users).set({
+        fullName,
+        displayName: user.displayName || fullName,
+        updatedAt: new Date(),
+    }).where(eq(users.id, user.id));
 
     const pending = await db.select({ id: accessRequests.id }).from(accessRequests)
         .where(and(eq(accessRequests.email, user.email), eq(accessRequests.status, 'pending'))).get();

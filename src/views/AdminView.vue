@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch, type Component } from 'vue';
-import { ChevronDown, ClipboardList, Clock, Gauge, ScrollText, Settings, ShieldCheck, Users } from 'lucide-vue-next';
+import { ChevronDown, ClipboardList, Clock, Gauge, ScrollText, Settings, ShieldCheck, Ticket, Users } from 'lucide-vue-next';
 import AdminAccessControlView from './AdminAccessControlView.vue';
 import AdminAccessRequestsView from './AdminAccessRequestsView.vue';
+import AdminInviteCodesView from './AdminInviteCodesView.vue';
 import AdminLastSeenView from './AdminLastSeenView.vue';
 import AdminLoginUsersView from './AdminLoginUsersView.vue';
 import AdminLogsView from './AdminLogsView.vue';
@@ -54,6 +55,7 @@ const adminMenuSections: AdminMenuSection[] = [
     role: 'admin',
     children: [
       { label: 'Access Requests', description: 'Approve or reject membership requests.', icon: ClipboardList, role: 'admin', component: AdminAccessRequestsView },
+      { label: 'Invite Codes', description: 'Create invite codes and track who redeemed them.', icon: Ticket, role: 'admin', component: AdminInviteCodesView },
       { label: 'Login Accounts', description: 'Membership, suspension, sessions, and sign-in links.', icon: Users, role: 'admin', component: AdminLoginUsersView },
       { label: 'Permissions', description: 'Grant and revoke Owner, Admin, and Editor roles.', icon: ShieldCheck, role: 'admin', component: AdminAccessControlView, fullWidth: true },
     ],

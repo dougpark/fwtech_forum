@@ -16,7 +16,8 @@ type PermissionField = (typeof PERMISSION_FIELDS)[number];
 
 const OWNER_ONLY = 'Only an Owner can manage an Owner account.';
 
-const displayNameOf = (row: { displayName?: string | null; email: string }) => row.displayName || row.email;
+const displayNameOf = (row: { displayName?: string | null; fullName?: string | null; email: string }) =>
+    row.displayName || row.fullName || row.email;
 
 // A non-Owner admin acting on an Owner's account could take it over (alias login email,
 // steal a magic link) or lock the Owner out, so those actions are Owner-only.
@@ -26,11 +27,12 @@ async function ownerTargetBlocked(db: DB, actor: { isOwner?: boolean | null }, t
     return Boolean(target?.isOwner);
 }
 
-/** User IDs whose primary email, alias email, or display name matches the search term. */
+/** User IDs whose primary email, alias email, full name, or display name matches the search term. */
 async function searchUserIds(db: DB, query: string): Promise<number[]> {
     const term = `%${query}%`;
     const [userRows, aliasRows] = await Promise.all([
-        db.select({ userId: users.id }).from(users).where(or(like(users.email, term), like(users.displayName, term))).all(),
+        db.select({ userId: users.id }).from(users)
+            .where(or(like(users.email, term), like(users.fullName, term), like(users.displayName, term))).all(),
         db.select({ userId: userLoginEmails.userId }).from(userLoginEmails).where(like(userLoginEmails.email, term)).all(),
     ]);
     return [...new Set([...userRows, ...aliasRows].map((row) => row.userId))];
@@ -39,6 +41,7 @@ async function searchUserIds(db: DB, query: string): Promise<number[]> {
 const permissionColumns = {
     id: users.id,
     email: users.email,
+    fullName: users.fullName,
     displayName: users.displayName,
     isMember: users.isMember,
     isOwner: users.isOwner,
@@ -46,7 +49,7 @@ const permissionColumns = {
     isEditor: users.isEditor,
 };
 
-const toPermissionRow = (row: { id: number; email: string; displayName: string | null; isMember: boolean | null; isOwner: boolean | null; isAdmin: boolean | null; isEditor: boolean | null }) => ({
+const toPermissionRow = (row: { id: number; email: string; fullName: string | null; displayName: string | null; isMember: boolean | null; isOwner: boolean | null; isAdmin: boolean | null; isEditor: boolean | null }) => ({
     ...row,
     userId: row.id,
     displayName: displayNameOf(row),
@@ -185,6 +188,34 @@ adminUsers.put('/users/:userId/membership', ...adminOnly, async (c) => {
     return c.json({ isMember: body.isMember });
 });
 
+adminUsers.put('/users/:userId/profile', ...adminOnly, async (c) => {
+    const db = getDb(c);
+    const actor = c.get('user');
+    const userId = parseId(c.req.param('userId'));
+    if (!userId) return c.json({ error: 'Invalid user ID.' }, 400);
+    if (await ownerTargetBlocked(db, actor, userId)) return c.json({ error: OWNER_ONLY }, 403);
+
+    const target = await db.select({ id: users.id, fullName: users.fullName, displayName: users.displayName })
+        .from(users).where(eq(users.id, userId)).get();
+    if (!target) return c.json({ error: 'User not found.' }, 404);
+
+    const body = await c.req.json<{ fullName?: string; displayName?: string }>()
+        .catch(() => ({} as { fullName?: string; displayName?: string }));
+    const fullName = body.fullName !== undefined ? (body.fullName.trim().slice(0, 100) || null) : target.fullName;
+    const rawDisplayName = body.displayName !== undefined ? body.displayName.trim().slice(0, 100) : (target.displayName ?? '');
+    const displayName = rawDisplayName || fullName || null;
+
+    await db.update(users).set({ fullName, displayName, updatedAt: new Date() }).where(eq(users.id, userId));
+    await logActivity(db, {
+        category: 'user_management',
+        action: 'update_profile',
+        actorUserId: actor.id,
+        targetUserId: userId,
+        details: { fullName, displayName },
+    });
+    return c.json({ fullName, displayName });
+});
+
 adminUsers.get('/login-users', ...adminOnly, async (c) => {
     const db = getDb(c);
     const query = (c.req.query('q') ?? '').trim();
@@ -194,6 +225,7 @@ adminUsers.get('/login-users', ...adminOnly, async (c) => {
     const rows = await db.select({
         id: users.id,
         email: users.email,
+        fullName: users.fullName,
         displayName: users.displayName,
         isMember: users.isMember,
         isOwner: users.isOwner,

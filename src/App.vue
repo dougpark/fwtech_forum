@@ -11,6 +11,8 @@ import EnvironmentBanner from './components/layout/EnvironmentBanner.vue';
 import logoSvg from '/logo.svg?raw';
 
 interface AuthUser {
+  email?: string;
+  fullName?: string | null;
   displayName: string;
   isOwner?: boolean;
   isAdmin?: boolean;
@@ -28,6 +30,7 @@ const envInfo = useEnvironmentBanner();
 const isAccountMenuOpen = ref(false);
 const isAccountPanelOpen = ref(false);
 const isAboutModalOpen = ref(false);
+const profileFullName = ref('');
 const profileName = ref('');
 const loginEmails = ref<string[]>([]);
 const isLoadingEmails = ref(false);
@@ -103,7 +106,8 @@ async function openAccountPanel() {
   isLoadingEmails.value = true;
   emailPanelError.value = '';
   emailPanelSaved.value = false;
-  profileName.value = user.value?.displayName ?? '';
+  profileFullName.value = user.value?.fullName ?? '';
+  profileName.value = user.value?.displayName && user.value.displayName !== user.value.email ? user.value.displayName : (user.value?.fullName ?? '');
   try {
     const response = await fetch('/api/account/login-emails');
     const data = await response.json() as { error?: string; emails: string[] };
@@ -132,11 +136,15 @@ async function saveAccount() {
     const profileResponse = await fetch('/api/account/profile', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ displayName: profileName.value }),
+      body: JSON.stringify({ fullName: profileFullName.value, displayName: profileName.value }),
     });
-    const profile = await profileResponse.json() as { error?: string; displayName: string };
+    const profile = await profileResponse.json() as { error?: string; fullName?: string | null; displayName?: string | null };
     if (!profileResponse.ok) throw new Error(profile.error ?? 'Unable to save your name.');
-    if (user.value && profile.displayName) user.value.displayName = profile.displayName;
+    if (user.value) {
+      user.value.fullName = profile.fullName ?? null;
+      if (profile.displayName) user.value.displayName = profile.displayName;
+      profileName.value = profile.displayName ?? '';
+    }
 
     const response = await fetch('/api/account/login-emails', {
       method: 'PUT',
@@ -373,13 +381,17 @@ watch(siteName, (value) => { document.title = value; }, { immediate: true });
         </div>
         <p v-if="isLoadingEmails" class="py-6 text-sm text-content-muted">Loading...</p>
         <div v-else class="mt-4 space-y-2">
-          <label for="profile-name" class="block text-sm font-medium text-content">Display name</label>
-          <input id="profile-name" v-model="profileName" type="text" maxlength="100" placeholder="Your name" class="w-full rounded-xl border border-theme-border bg-surface px-3 py-2 text-sm text-content focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30" />
+          <label for="profile-full-name" class="block text-sm font-medium text-content">Full name</label>
+          <input id="profile-full-name" v-model="profileFullName" type="text" required maxlength="100" placeholder="Jane Smith" class="w-full rounded-xl border border-theme-border bg-surface px-3 py-2 text-base text-content focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 sm:text-sm" />
+
+          <label for="profile-name" class="block pt-2 text-sm font-medium text-content">Display name</label>
+          <input id="profile-name" v-model="profileName" type="text" maxlength="100" placeholder="Defaults to your full name" class="w-full rounded-xl border border-theme-border bg-surface px-3 py-2 text-base text-content focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 sm:text-sm" />
+          <p class="text-xs text-content-muted">Shown on your posts and replies instead of your email address.</p>
 
           <h3 class="pt-3 text-sm font-medium text-content">Sign-in alias emails</h3>
           <p class="text-xs text-content-muted">Add another email address (like a work email) that you can also use to sign in. It stays private.</p>
           <div v-for="(_, index) in loginEmails" :key="index" class="flex items-center gap-2">
-            <input v-model="loginEmails[index]" type="email" placeholder="work@example.com" class="min-w-0 flex-1 rounded-xl border border-theme-border bg-surface px-3 py-2 text-sm text-content focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30" />
+            <input v-model="loginEmails[index]" type="email" placeholder="work@example.com" class="min-w-0 flex-1 rounded-xl border border-theme-border bg-surface px-3 py-2 text-base text-content focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 sm:text-sm" />
             <button type="button" class="rounded-full p-2 text-danger hover:bg-danger-subtle" aria-label="Remove Login Email" @click="loginEmails.splice(index, 1)"><Trash2 class="h-4 w-4" /></button>
           </div>
           <button type="button" class="inline-flex items-center gap-1 text-sm font-medium text-accent" @click="addLoginEmail"><Plus class="h-4 w-4" /> Add email</button>

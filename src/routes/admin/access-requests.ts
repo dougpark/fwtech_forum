@@ -45,6 +45,7 @@ adminAccessRequests.patch('/access-requests/:requestId', requireAuth(), requireA
 
         await db.update(users).set({
             isMember: true,
+            fullName: user.fullName || request.fullName,
             displayName: user.displayName || request.fullName,
             updatedAt: new Date(),
         }).where(eq(users.id, user.id));

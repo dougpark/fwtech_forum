@@ -20,6 +20,7 @@ export type PermissionFlags = {
 export type AppUser = PermissionFlags & {
     id: number;
     email: string;
+    fullName?: string | null;
     displayName?: string | null;
 };
 
@@ -52,7 +53,7 @@ export function devBypassUser(role: string | undefined): AppUser {
         member: { isMember: true },
         guest: {},
     }[role ?? 'admin'] ?? { isAdmin: true, isMember: true };
-    return { id: 1, email: 'dev@localhost', displayName: `Dev ${role ?? 'admin'}`, ...flags };
+    return { id: 1, email: 'dev@localhost', fullName: `Dev ${role ?? 'admin'}`, displayName: `Dev ${role ?? 'admin'}`, ...flags };
 }
 
 // The bypass is only honored for loopback requests so a stray DEV_BYPASS_AUTH var on a deployed Worker can never open it up.
