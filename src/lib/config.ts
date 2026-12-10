@@ -2,7 +2,7 @@
 // these are only fallbacks until an admin saves Settings. scripts/init-project.ts rewrites them.
 export const APP_SLUG = 'fwtech_forum';
 export const DEFAULT_SITE_NAME = 'Fort Worth Tech';
-export const DEFAULT_ADMIN_EMAIL = 'admin@example.com';
+export const DEFAULT_ADMIN_EMAIL = 'fwtech@d11cloud.com';
 export const DEFAULT_OPEN_SIGNUP = false;
 
 export const SETTING_KEYS = {

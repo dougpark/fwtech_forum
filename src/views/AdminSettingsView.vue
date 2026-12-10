@@ -73,7 +73,7 @@ onMounted(load);
 
       <div>
         <label class="mb-1 block text-sm font-medium text-content" for="admin-email">Admin Email</label>
-        <BaseInput id="admin-email" v-model="adminEmail" type="email" placeholder="admin@example.com" />
+        <BaseInput id="admin-email" v-model="adminEmail" type="email" placeholder="fwtech@d11cloud.com" />
         <p class="mt-1 text-xs text-content-muted">Used as the reply-to contact address on sign-in and access request emails.</p>
       </div>
 

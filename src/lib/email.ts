@@ -21,12 +21,12 @@ export type MailContext = {
 
 // Email clients ignore <style> and CSS variables, so the theme is inlined. Keep in sync with the app's accent.
 export const emailTheme = {
-    page: '#ffffff',
-    card: '#f7f6f1',
-    border: '#d7ded8',
-    text: '#1e2f23',
-    muted: '#52685a',
-    button: '#e07a5f',
+    page: '#f8fafc',
+    card: '#ffffff',
+    border: '#e2e8f0',
+    text: '#0f172a',
+    muted: '#475569',
+    button: '#0083a8',
     buttonText: '#ffffff',
 };
 

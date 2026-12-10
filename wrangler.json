@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "fwtech-forum",
+  "account_id": "2d60b6292435e3231d27dce40679254a",
   "main": "src/index.ts",
   "compatibility_date": "2026-03-01",
   "workers_dev": false,
@@ -26,7 +27,7 @@
     {
       "binding": "DB",
       "database_name": "fwtech-forum-db-dev",
-      "database_id": "REPLACE_WITH_DEV_D1_ID",
+      "database_id": "800d94a5-fbab-4867-8018-4baebfeff178",
       "migrations_dir": "migrations"
     }
   ],
@@ -37,7 +38,7 @@
     }
   ],
   "vars": {
-    "MAIL_FROM": "noreply@fwtech.d11cloud.com"
+    "MAIL_FROM": "fwtech@d11cloud.com"
   },
   "env": {
     "staging": {
@@ -58,7 +59,7 @@
         {
           "binding": "DB",
           "database_name": "fwtech-forum-db-staging",
-          "database_id": "REPLACE_WITH_STAGING_D1_ID",
+          "database_id": "235ae32e-8f5b-47d8-8bfd-7f35bc6a9032",
           "migrations_dir": "migrations"
         }
       ],
@@ -69,7 +70,7 @@
         }
       ],
       "vars": {
-        "MAIL_FROM": "noreply@fwtech.d11cloud.com"
+        "MAIL_FROM": "fwtech@d11cloud.com"
       }
     },
     "production": {
@@ -90,7 +91,7 @@
         {
           "binding": "DB",
           "database_name": "fwtech-forum-db-prod",
-          "database_id": "REPLACE_WITH_PROD_D1_ID",
+          "database_id": "540b3a80-ba62-466f-9a98-aeebb2aed81d",
           "migrations_dir": "migrations"
         }
       ],
@@ -101,7 +102,7 @@
         }
       ],
       "vars": {
-        "MAIL_FROM": "noreply@fwtech.d11cloud.com"
+        "MAIL_FROM": "fwtech@d11cloud.com"
       }
     }
   }
