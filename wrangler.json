@@ -1,0 +1,108 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fwtech-forum",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-03-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/api/*"
+    ]
+  },
+  "send_email": [
+    {
+      "name": "EMAIL",
+      "remote": true
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fwtech-forum-db-dev",
+      "database_id": "REPLACE_WITH_DEV_D1_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "BUCKET",
+      "bucket_name": "fwtech-forum-bucket-dev"
+    }
+  ],
+  "vars": {
+    "MAIL_FROM": "noreply@fwtech.d11cloud.com"
+  },
+  "env": {
+    "staging": {
+      "name": "fwtech-forum-staging",
+      "routes": [
+        {
+          "pattern": "staging.fwtech.d11cloud.com",
+          "custom_domain": true
+        }
+      ],
+      "send_email": [
+        {
+          "name": "EMAIL",
+          "remote": true
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "fwtech-forum-db-staging",
+          "database_id": "REPLACE_WITH_STAGING_D1_ID",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "BUCKET",
+          "bucket_name": "fwtech-forum-bucket-staging"
+        }
+      ],
+      "vars": {
+        "MAIL_FROM": "noreply@fwtech.d11cloud.com"
+      }
+    },
+    "production": {
+      "name": "fwtech-forum-prod",
+      "routes": [
+        {
+          "pattern": "fwtech.d11cloud.com",
+          "custom_domain": true
+        }
+      ],
+      "send_email": [
+        {
+          "name": "EMAIL",
+          "remote": true
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "fwtech-forum-db-prod",
+          "database_id": "REPLACE_WITH_PROD_D1_ID",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "BUCKET",
+          "bucket_name": "fwtech-forum-bucket-prod"
+        }
+      ],
+      "vars": {
+        "MAIL_FROM": "noreply@fwtech.d11cloud.com"
+      }
+    }
+  }
+}

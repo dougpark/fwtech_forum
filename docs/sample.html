@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fort Worth Tech — Discussion & Lifelong Learning</title>
+  <meta name="description" content="An independent, informal Fort Worth discussion space for curious minds and lifelong learners to trade notes, ask questions, and dig deeper into practical technology." />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --navy: #0f243e;
+      --accent: #0083a8;
+      --accent-hover: #006a88;
+      --border: #e2e8f0;
+      --notice-bg: #f1f5f9;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1320;
+        --card: #111c2e;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --navy: #ffffff;
+        --accent: #00c4f0;
+        --accent-hover: #38d2f5;
+        --border: #1e293b;
+        --notice-bg: #162338;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      font-size: 18px;
+      padding: 2rem 1.25rem;
+      display: flex;
+      justify-content: center;
+    }
+
+    main {
+      max-width: 720px;
+      width: 100%;
+    }
+
+    header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.9rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .brand svg {
+      width: 48px;
+      height: 48px;
+      flex-shrink: 0;
+    }
+
+    h1 {
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--navy);
+      line-height: 1.15;
+    }
+
+    h1 span {
+      color: var(--accent);
+    }
+
+    .tagline {
+      font-size: 1.1rem;
+      color: var(--muted);
+      margin-top: 0.35rem;
+    }
+
+    .cta-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.75rem;
+      margin-bottom: 2rem;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    }
+
+    .cta-box p {
+      margin-bottom: 1.25rem;
+    }
+
+    .button-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+    }
+
+    .btn-primary {
+      display: inline-block;
+      background-color: var(--accent);
+      color: #0b1320;
+      font-weight: 700;
+      text-decoration: none;
+      padding: 0.8rem 1.4rem;
+      border-radius: 8px;
+      font-size: 1.05rem;
+      transition: background-color 0.15s ease;
+    }
+
+    @media (prefers-color-scheme: light) {
+      .btn-primary {
+        color: #ffffff;
+      }
+    }
+
+    .btn-primary:hover {
+      background-color: var(--accent-hover);
+    }
+
+    .url-hint {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1.25rem;
+      margin-bottom: 2rem;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.35rem;
+    }
+
+    .card h2 {
+      font-size: 1.15rem;
+      color: var(--navy);
+      margin-bottom: 0.5rem;
+    }
+
+    .card p {
+      font-size: 0.98rem;
+      color: var(--muted);
+    }
+
+    .disclaimer {
+      background: var(--notice-bg);
+      border-left: 4px solid var(--accent);
+      border-radius: 6px;
+      padding: 1.15rem 1.35rem;
+      font-size: 0.95rem;
+      color: var(--muted);
+      margin-bottom: 2rem;
+    }
+
+    .disclaimer strong {
+      color: var(--text);
+    }
+
+    footer {
+      text-align: center;
+      font-size: 0.9rem;
+      color: var(--muted);
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand">
+        <!-- Inline SVG Echoing the Speech Bubble + Circuit Mark -->
+        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <rect x="6" y="10" width="34" height="26" rx="6" stroke="currentColor" stroke-width="3.5" />
+          <path d="M14 36L11 43L20 36" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" />
+          <rect x="24" y="24" width="34" height="26" rx="6" stroke="#0083a8" stroke-width="3.5" />
+          <path d="M50 50L53 57L44 50" stroke="#0083a8" stroke-width="3.5" stroke-linejoin="round" />
+          <circle cx="32" cy="37" r="3" fill="#0083a8" />
+        </svg>
+        <div>
+          <h1>FORT WORTH <span>TECH</span></h1>
+          <p class="tagline">Discussion &amp; Lifelong Learning</p>
+        </div>
+      </div>
+    </header>
+
+    <section class="cta-box">
+      <p>
+        An independent, informal Fort Worth discussion space for curious minds and lifelong learners to continue the conversation after lectures, trade practical notes, and dig deeper into everyday technology.
+      </p>
+      <div class="button-row">
+        <a class="btn-primary" href="https://fwtech.discourse.group">Enter the Discussion Forum &rarr;</a>
+        <span class="url-hint">fwtech.discourse.group</span>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h2>Beyond the Lecture</h2>
+        <p>
+          Follow up on presentation slides, ask the questions you didn't get to at the podium, and explore topics at your own pace.
+        </p>
+      </div>
+      <div class="card">
+        <h2>Practical Digital Life</h2>
+        <p>
+          Open to any technical interest—from privacy, password managers, and home networks to AI tools and personal tech projects.
+        </p>
+      </div>
+      <div class="card">
+        <h2>Email-Friendly</h2>
+        <p>
+          Read and reply directly from your inbox via email digests, or sign in with Google, Apple, or a simple one-time email code.
+        </p>
+      </div>
+      <div class="card">
+        <h2>Small &amp; Curated</h2>
+        <p>
+          A relaxed, ad-free peer group focused on thoughtful conversation rather than noisy social media feeds.
+        </p>
+      </div>
+    </section>
+
+
+    <footer>
+      Hosted in Fort Worth, Texas &bull; <a href="https://fwtech.discourse.group" style="color: inherit;">fwtech.discourse.group</a>
+    </footer>
+  </main>
+</body>
+</html>
