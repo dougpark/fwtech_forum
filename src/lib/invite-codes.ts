@@ -23,6 +23,27 @@ export type RedeemInviteResult =
     | { ok: true; inviteCode: typeof inviteCodes.$inferSelect; alreadyRedeemed: boolean }
     | { ok: false; error: string; status: 400 };
 
+/** Checks whether an invite code is currently usable without consuming a use. */
+export async function validateInviteCode(
+    db: DB,
+    rawCode: string,
+): Promise<{ ok: true; code: string } | { ok: false; error: string }> {
+    const code = normalizeInviteCode(rawCode);
+    if (!code) return { ok: false, error: 'Enter a valid invite code.' };
+
+    const row = await db.select().from(inviteCodes).where(eq(inviteCodes.code, code)).get();
+    if (!row || !row.isActive) {
+        return { ok: false, error: 'That invite code is invalid or no longer active.' };
+    }
+    if (row.expiresAt && row.expiresAt.getTime() <= Date.now()) {
+        return { ok: false, error: 'That invite code has expired.' };
+    }
+    if (row.maxUses !== null && row.usesCount >= row.maxUses) {
+        return { ok: false, error: 'That invite code has reached its maximum number of uses.' };
+    }
+    return { ok: true, code };
+}
+
 export async function redeemInviteCode(db: DB, userId: number, rawCode: string): Promise<RedeemInviteResult> {
     const code = normalizeInviteCode(rawCode);
     if (!code) return { ok: false, error: 'Enter a valid invite code.', status: 400 };

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { inviteCodeRedemptions, inviteCodes, users } from '../db/schema';
 import { createTestDb } from '../test/db';
-import { generateInviteCode, isValidInviteCodeFormat, normalizeInviteCode, redeemInviteCode } from './invite-codes';
+import { generateInviteCode, isValidInviteCodeFormat, normalizeInviteCode, redeemInviteCode, validateInviteCode } from './invite-codes';
 
 describe('invite codes', () => {
     test('normalizeInviteCode uppercases and trims codes, and generated codes pass format check', () => {
@@ -63,5 +63,23 @@ describe('invite codes', () => {
 
         const missing = await redeemInviteCode(db, user2!.id, 'NO-SUCH-CODE');
         expect(missing.ok).toBe(false);
+    });
+
+    test('validateInviteCode pre-checks validity without consuming uses', async () => {
+        const { db } = createTestDb();
+        await db.insert(inviteCodes).values([
+            { code: 'PRECHECK-1', maxUses: 1, usesCount: 0, isActive: true },
+            { code: 'FULL-1', maxUses: 1, usesCount: 1, isActive: true },
+        ]);
+
+        const ok = await validateInviteCode(db, ' precheck-1 ');
+        expect(ok).toEqual({ ok: true, code: 'PRECHECK-1' });
+
+        // Still 0 uses after validateInviteCode.
+        const row = await db.select().from(inviteCodes).where(eq(inviteCodes.code, 'PRECHECK-1')).get();
+        expect(row!.usesCount).toBe(0);
+
+        const full = await validateInviteCode(db, 'FULL-1');
+        expect(full.ok).toBe(false);
     });
 });

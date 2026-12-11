@@ -23,6 +23,7 @@ const router = createRouter({
         { path: '/notifications', name: 'notifications', meta: { requiresMember: true }, component: () => import('../views/NotificationsView.vue') },
         { path: '/settings', name: 'settings', meta: { requiresMember: true }, component: () => import('../views/UserSettingsView.vue') },
         { path: '/login', name: 'login', meta: { guestOnly: true }, component: () => import('../views/LoginView.vue') },
+        { path: '/register', name: 'register', meta: { guestOnly: true }, component: () => import('../views/LoginView.vue') },
         { path: '/auth/verify', name: 'verify', component: () => import('../views/VerifyView.vue') },
         { path: '/access-request', name: 'access-request', meta: { requiresAuth: true }, component: () => import('../views/AccessRequestView.vue') },
         { path: '/help', name: 'help', meta: { requiresAuth: true }, component: () => import('../views/HelpView.vue') },

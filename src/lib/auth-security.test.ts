@@ -26,6 +26,20 @@ describe('verifyCodeAndConsume', () => {
         expect((await verifyCodeAndConsume(db, 'a@example.com', rawCode)).ok).toBe(true);
         expect((await verifyCodeAndConsume(db, 'a@example.com', rawCode)).ok).toBe(false);
     });
+
+    test('preserves pending registration fullName and inviteCode through verification', async () => {
+        const { db } = setupDb();
+        const { rawCode } = await createMagicLinkToken(db, 'newbie@example.com', undefined, {
+            fullName: 'Jane Smith',
+            inviteCode: 'SPRING-2026',
+        });
+        const result = await verifyCodeAndConsume(db, 'newbie@example.com', rawCode);
+        expect(result).toEqual({
+            ok: true,
+            pendingFullName: 'Jane Smith',
+            pendingInviteCode: 'SPRING-2026',
+        });
+    });
 });
 
 describe('completeLogin', () => {

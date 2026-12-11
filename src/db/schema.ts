@@ -60,6 +60,8 @@ export const magicTokens = sqliteTable(
         token: text('token').notNull(),
         codeHash: text('code_hash'),
         codeAttempts: integer('code_attempts').notNull().default(0),
+        pendingFullName: text('pending_full_name'),
+        pendingInviteCode: text('pending_invite_code'),
         expiresAt: integer('expires_at', { mode: 'timestamp' }).notNull(),
         createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
     },

@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { and, eq } from 'drizzle-orm';
 import { accessRequests, magicLinkRateLimits, magicTokens, sessions, userLoginEmails, users } from '../db/schema';
 import { completeLogin, createMagicLinkToken, expiredSessionCookie, hashToken, normalizeEmail, sessionCookie, SESSION_COOKIE, verifyCodeAndConsume } from '../lib/auth';
-import { redeemInviteCode } from '../lib/invite-codes';
+import { redeemInviteCode, validateInviteCode } from '../lib/invite-codes';
 import { logEmailFailure, sendAccessRequestAdminNotificationEmail, sendMagicLinkEmail } from '../lib/email';
 import { getDb, getSiteSettings, isValidEmail, logActivity, mailContext, type AppContext, type DB } from '../lib/context';
 import { getCookie, isMember, requireAuth, type AppEnv } from '../middleware/auth';
@@ -15,22 +15,120 @@ function deviceFrom(c: AppContext) {
     return { userAgent: c.req.header('User-Agent'), ipAddress: c.req.header('CF-Connecting-IP') };
 }
 
-async function loginResponse(c: AppContext, db: DB, email: string) {
+type PendingRegistration = {
+    fullName?: string | null;
+    inviteCode?: string | null;
+};
+
+async function applyPendingRegistration(
+    c: AppContext,
+    db: DB,
+    user: typeof users.$inferSelect,
+    pending?: PendingRegistration,
+): Promise<typeof users.$inferSelect> {
+    const fullName = pending?.fullName?.trim().slice(0, 100) || null;
+    const inviteCode = pending?.inviteCode?.trim() || null;
+    if (!fullName && !inviteCode) return user;
+
+    // Existing members don't consume invite codes; only fill in missing name if needed.
+    if (isMember(user)) {
+        if (fullName && (!user.fullName || !user.displayName)) {
+            const nextFullName = user.fullName || fullName;
+            const nextDisplayName = user.displayName || fullName;
+            await db.update(users)
+                .set({ fullName: nextFullName, displayName: nextDisplayName, updatedAt: new Date() })
+                .where(eq(users.id, user.id));
+            return { ...user, fullName: nextFullName, displayName: nextDisplayName };
+        }
+        return user;
+    }
+
+    const nextFullName = fullName || user.fullName || null;
+    const nextDisplayName = user.displayName || nextFullName;
+    let approved = false;
+
+    if (inviteCode) {
+        const redemption = await redeemInviteCode(db, user.id, inviteCode);
+        if (redemption.ok) {
+            approved = true;
+            await db.update(users)
+                .set({ isMember: true, fullName: nextFullName, displayName: nextDisplayName, updatedAt: new Date() })
+                .where(eq(users.id, user.id));
+            await db.update(accessRequests)
+                .set({
+                    status: 'approved',
+                    reviewedAt: new Date(),
+                    notes: `Auto-approved via invite code ${redemption.inviteCode.code}`,
+                })
+                .where(and(eq(accessRequests.email, user.email), eq(accessRequests.status, 'pending')));
+            await logActivity(db, {
+                category: 'invite_codes',
+                action: 'redeem_invite_code',
+                actorUserId: user.id,
+                targetUserId: user.id,
+                details: { inviteCodeId: redemption.inviteCode.id, code: redemption.inviteCode.code },
+            });
+            return { ...user, isMember: true, fullName: nextFullName, displayName: nextDisplayName };
+        }
+    }
+
+    if (nextFullName) {
+        await db.update(users)
+            .set({ fullName: nextFullName, displayName: nextDisplayName, updatedAt: new Date() })
+            .where(eq(users.id, user.id));
+
+        // If they registered without an invite code, submit their access request automatically.
+        if (!inviteCode && !approved) {
+            const pendingReq = await db.select({ id: accessRequests.id }).from(accessRequests)
+                .where(and(eq(accessRequests.email, user.email), eq(accessRequests.status, 'pending'))).get();
+            if (!pendingReq) {
+                await db.insert(accessRequests).values({ email: user.email, fullName: nextFullName, message: null });
+                try {
+                    await sendAccessRequestAdminNotificationEmail(await mailContext(c, db), user.email, nextFullName, null);
+                } catch (error) {
+                    logEmailFailure('Access request admin notification email failed', error);
+                }
+            }
+        }
+        return { ...user, fullName: nextFullName, displayName: nextDisplayName };
+    }
+
+    return user;
+}
+
+async function loginResponse(c: AppContext, db: DB, email: string, pending?: PendingRegistration) {
     const { openSignup } = await getSiteSettings(db);
     const loginResult = await completeLogin(db, email, deviceFrom(c), { openSignup });
     if (!loginResult.ok) return c.json({ error: loginResult.error }, loginResult.status);
 
+    const finalUser = await applyPendingRegistration(c, db, loginResult.user, pending);
+
     const secure = new URL(c.req.url).protocol === 'https:';
-    const response = c.json({ matched: isMember(loginResult.user), userId: loginResult.user.id });
+    const response = c.json({ matched: isMember(finalUser), userId: finalUser.id });
     response.headers.set('Set-Cookie', sessionCookie(loginResult.rawSession, loginResult.expiresAt, secure));
     return response;
 }
 
 auth.post('/auth/request-link', async (c) => {
     const db = getDb(c);
-    const body = await c.req.json<{ email?: string }>().catch(() => ({} as { email?: string }));
+    const body = await c.req.json<{ email?: string; mode?: 'login' | 'register'; fullName?: string; inviteCode?: string }>()
+        .catch(() => ({} as { email?: string; mode?: 'login' | 'register'; fullName?: string; inviteCode?: string }));
     const email = normalizeEmail(body.email ?? '');
     if (!isValidEmail(email)) return c.json({ error: 'Enter a valid email address.' }, 400);
+
+    const isRegister = body.mode === 'register';
+    const fullName = body.fullName?.trim().slice(0, 100) ?? '';
+    const rawInviteCode = body.inviteCode?.trim() ?? '';
+    let validatedInviteCode: string | null = null;
+
+    if (isRegister) {
+        if (!fullName) return c.json({ error: 'Please enter your full name.' }, 400);
+        if (rawInviteCode) {
+            const check = await validateInviteCode(db, rawInviteCode);
+            if (!check.ok) return c.json({ error: check.error }, 400);
+            validatedInviteCode = check.code;
+        }
+    }
 
     const now = new Date();
     const existingLimit = await db.select().from(magicLinkRateLimits).where(eq(magicLinkRateLimits.email, email)).get();
@@ -51,7 +149,12 @@ auth.post('/auth/request-link', async (c) => {
     await db.insert(magicLinkRateLimits).values({ email, minuteStartedAt: now, dailyStartedAt, dailyCount })
         .onConflictDoUpdate({ target: magicLinkRateLimits.email, set: { minuteStartedAt: now, dailyStartedAt, dailyCount } });
 
-    const token = await createMagicLinkToken(db, email);
+    const token = await createMagicLinkToken(
+        db,
+        email,
+        undefined,
+        isRegister ? { fullName, inviteCode: validatedInviteCode } : undefined,
+    );
     try {
         await sendMagicLinkEmail(await mailContext(c, db), email, token.rawToken, token.rawCode);
     } catch (error) {
@@ -72,7 +175,10 @@ auth.post('/auth/verify-code', async (c) => {
 
     const codeResult = await verifyCodeAndConsume(db, email, code);
     if (!codeResult.ok) return c.json({ error: codeResult.error }, 400);
-    return loginResponse(c, db, email);
+    return loginResponse(c, db, email, {
+        fullName: codeResult.pendingFullName,
+        inviteCode: codeResult.pendingInviteCode,
+    });
 });
 
 // POST-only so email link scanners that prefetch the URL can't consume the token.
@@ -88,7 +194,10 @@ auth.post('/auth/verify', async (c) => {
     const consumed = await db.delete(magicTokens).where(eq(magicTokens.id, token.id)).returning({ id: magicTokens.id });
     if (!consumed.length) return c.json({ error: 'This sign-in link is invalid or expired.' }, 400);
 
-    return loginResponse(c, db, token.email);
+    return loginResponse(c, db, token.email, {
+        fullName: token.pendingFullName,
+        inviteCode: token.pendingInviteCode,
+    });
 });
 
 auth.get('/auth/me', requireAuth(), async (c) => {

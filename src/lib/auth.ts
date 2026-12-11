@@ -33,6 +33,7 @@ export async function createMagicLinkToken(
     db: ReturnType<typeof drizzle>,
     email: string,
     lifetimeMinutes = MAGIC_LINK_MINUTES,
+    pending?: { fullName?: string | null; inviteCode?: string | null },
 ) {
     // Only one live token/code pair per email — consuming either invalidates both.
     await db.delete(magicTokens).where(eq(magicTokens.email, email));
@@ -44,6 +45,8 @@ export async function createMagicLinkToken(
         email,
         token: await hashToken(rawToken),
         codeHash: await hashToken(rawCode),
+        pendingFullName: pending?.fullName ?? null,
+        pendingInviteCode: pending?.inviteCode ?? null,
         expiresAt,
     });
     return { rawToken, rawCode };
@@ -51,13 +54,13 @@ export async function createMagicLinkToken(
 
 /**
  * Validates a manually-entered 6-digit code and consumes its token row on success.
- * Returns the email to complete login with, or an error to show the user.
+ * Returns any pending registration fields attached to the token, or an error to show the user.
  */
 export async function verifyCodeAndConsume(
     db: ReturnType<typeof drizzle>,
     email: string,
     code: string,
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; pendingFullName: string | null; pendingInviteCode: string | null } | { ok: false; error: string }> {
     const row = await db.select().from(magicTokens).where(eq(magicTokens.email, email)).get();
     if (!row || row.expiresAt.getTime() <= Date.now() || !row.codeHash) {
         return { ok: false, error: 'This code is invalid or has expired. Please request a new one.' };
@@ -82,7 +85,11 @@ export async function verifyCodeAndConsume(
     if (!consumed.length) {
         return { ok: false, error: 'This code is invalid or has expired. Please request a new one.' };
     }
-    return { ok: true };
+    return {
+        ok: true,
+        pendingFullName: row.pendingFullName ?? null,
+        pendingInviteCode: row.pendingInviteCode ?? null,
+    };
 }
 
 export const isElevatedUser = (user: { isOwner?: boolean | null; isAdmin?: boolean | null; isEditor?: boolean | null }) =>

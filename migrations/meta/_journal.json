@@ -36,6 +36,13 @@
       "when": 1796948713988,
       "tag": "0004_milestone4_social_and_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796958504262,
+      "tag": "0005_registration_pending_fields",
+      "breakpoints": true
     }
   ]
 }
