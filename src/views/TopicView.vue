@@ -5,6 +5,7 @@ import { ArrowLeft, EyeOff, Lock, Pencil, Pin, Send, ThumbsUp, Trash2, Unlock } 
 import PostComposer from '../components/forum/PostComposer.vue';
 import { categoryBadgeClass, formatRelativeTime } from '../components/forum/categoryIcons';
 import { createMarkdownRenderer } from '../lib/markdown';
+import { formatMentionsForMarkdown } from '../lib/mentions';
 import { sanitizeHtml } from '../lib/sanitize';
 
 interface TopicDetail {
@@ -70,7 +71,7 @@ const editBody = ref('');
 const isSavingEdit = ref(false);
 
 function renderMarkdown(source: string): string {
-  return sanitizeHtml(md.render(source));
+  return sanitizeHtml(md.render(formatMentionsForMarkdown(source)));
 }
 
 function wasEdited(post: PostItem): boolean {
@@ -233,7 +234,7 @@ onMounted(loadTopic);
 
         <h1 class="text-2xl font-semibold tracking-tight text-content sm:text-3xl">{{ topic.title }}</h1>
         <p class="text-sm text-content-muted">
-          Started by <strong class="font-medium text-content">{{ topic.authorName }}</strong>
+          Started by <RouterLink :to="`/members/${topic.authorId}`" class="font-medium text-content hover:text-accent hover:underline">{{ topic.authorName }}</RouterLink>
           · {{ formatRelativeTime(topic.createdAt) }}
           · {{ topic.replyCount }} {{ topic.replyCount === 1 ? 'reply' : 'replies' }}
         </p>
@@ -286,7 +287,7 @@ onMounted(loadTopic);
         >
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-theme-border pb-3">
             <div class="text-sm">
-              <span class="font-semibold text-content">{{ post.authorName }}</span>
+              <RouterLink :to="`/members/${post.authorId}`" class="font-semibold text-content hover:text-accent hover:underline">{{ post.authorName }}</RouterLink>
               <span class="text-content-muted"> · {{ formatRelativeTime(post.createdAt) }}</span>
               <span v-if="wasEdited(post)" class="text-xs text-content-muted"> (edited)</span>
               <span v-if="post.isHidden" class="ml-2 rounded-full bg-danger-subtle px-2 py-0.5 text-xs text-danger">Hidden</span>

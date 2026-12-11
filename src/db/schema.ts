@@ -11,6 +11,9 @@ export const users = sqliteTable(
         email: text('email').notNull(),
         fullName: text('full_name'),
         displayName: text('display_name'),
+        bio: text('bio'),
+        emailOnReply: integer('email_on_reply', { mode: 'boolean' }).notNull().default(true),
+        emailOnMention: integer('email_on_mention', { mode: 'boolean' }).notNull().default(true),
 
         // Signing in only proves control of an email; membership is the approval gate for app content.
         isMember: integer('is_member', { mode: 'boolean' }).default(false),
@@ -274,6 +277,42 @@ export const topicReads = sqliteTable(
     (table) => [
         primaryKey({ columns: [table.userId, table.topicId] }),
         index('idx_topic_reads_topic').on(table.topicId),
+    ]
+);
+
+export const postMentions = sqliteTable(
+    'post_mentions',
+    {
+        postId: integer('post_id')
+            .notNull()
+            .references(() => posts.id, { onDelete: 'cascade' }),
+        mentionedUserId: integer('mentioned_user_id')
+            .notNull()
+            .references(() => users.id, { onDelete: 'cascade' }),
+        createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
+    },
+    (table) => [
+        primaryKey({ columns: [table.postId, table.mentionedUserId] }),
+        index('idx_post_mentions_user').on(table.mentionedUserId),
+    ]
+);
+
+export const notifications = sqliteTable(
+    'notifications',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        userId: integer('user_id')
+            .notNull()
+            .references(() => users.id, { onDelete: 'cascade' }),
+        actorUserId: integer('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+        type: text('type', { enum: ['reply', 'mention', 'like'] }).notNull(),
+        topicId: integer('topic_id').references(() => topics.id, { onDelete: 'cascade' }),
+        postId: integer('post_id').references(() => posts.id, { onDelete: 'cascade' }),
+        isRead: integer('is_read', { mode: 'boolean' }).notNull().default(false),
+        createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
+    },
+    (table) => [
+        index('idx_notifications_user_read').on(table.userId, table.isRead, table.createdAt),
     ]
 );
 

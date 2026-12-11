@@ -29,6 +29,13 @@
       "when": 1796947297987,
       "tag": "0003_milestone3_forum_core",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796948713988,
+      "tag": "0004_milestone4_social_and_settings",
+      "breakpoints": true
     }
   ]
 }

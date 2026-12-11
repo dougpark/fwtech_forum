@@ -49,14 +49,53 @@ account.put('/account/login-emails', async (c) => {
     return c.json({ emails: result.emails });
 });
 
+account.get('/account/settings', async (c) => {
+    const db = getDb(c);
+    const user = await db.select({
+        id: users.id,
+        email: users.email,
+        fullName: users.fullName,
+        displayName: users.displayName,
+        bio: users.bio,
+        emailOnReply: users.emailOnReply,
+        emailOnMention: users.emailOnMention,
+    }).from(users).where(eq(users.id, c.get('user').id)).get();
+    if (!user) return c.json({ error: 'User account not found.' }, 404);
+    const aliasRows = await db.select({ email: userLoginEmails.email })
+        .from(userLoginEmails).where(eq(userLoginEmails.userId, user.id)).all();
+    return c.json({
+        ...user,
+        emailOnReply: Boolean(user.emailOnReply),
+        emailOnMention: Boolean(user.emailOnMention),
+        loginEmails: aliasRows.map((r) => r.email),
+    });
+});
+
 account.put('/account/profile', async (c) => {
     const db = getDb(c);
-    const existing = await db.select({ id: users.id, fullName: users.fullName, displayName: users.displayName })
-        .from(users).where(eq(users.id, c.get('user').id)).get();
+    const existing = await db.select({
+        id: users.id,
+        fullName: users.fullName,
+        displayName: users.displayName,
+        bio: users.bio,
+        emailOnReply: users.emailOnReply,
+        emailOnMention: users.emailOnMention,
+    }).from(users).where(eq(users.id, c.get('user').id)).get();
     if (!existing) return c.json({ error: 'User account not found.' }, 404);
 
-    const body = await c.req.json<{ fullName?: string; displayName?: string }>()
-        .catch(() => ({} as { fullName?: string; displayName?: string }));
+    const body = await c.req.json<{
+        fullName?: string;
+        displayName?: string;
+        bio?: string | null;
+        emailOnReply?: boolean;
+        emailOnMention?: boolean;
+    }>().catch(() => ({} as {
+        fullName?: string;
+        displayName?: string;
+        bio?: string | null;
+        emailOnReply?: boolean;
+        emailOnMention?: boolean;
+    }));
 
     if (body.fullName !== undefined && !body.fullName.trim()) {
         return c.json({ error: 'Full name is required.' }, 400);
@@ -69,9 +108,14 @@ account.put('/account/profile', async (c) => {
         ? body.displayName.trim().slice(0, 100)
         : (existing.displayName ?? '');
     const displayName = rawDisplayName || fullName || null;
+    const bio = body.bio !== undefined ? (body.bio?.trim().slice(0, 400) || null) : existing.bio;
+    const emailOnReply = typeof body.emailOnReply === 'boolean' ? body.emailOnReply : Boolean(existing.emailOnReply);
+    const emailOnMention = typeof body.emailOnMention === 'boolean' ? body.emailOnMention : Boolean(existing.emailOnMention);
 
-    await db.update(users).set({ fullName, displayName, updatedAt: new Date() }).where(eq(users.id, existing.id));
-    return c.json({ fullName, displayName });
+    await db.update(users)
+        .set({ fullName, displayName, bio, emailOnReply, emailOnMention, updatedAt: new Date() })
+        .where(eq(users.id, existing.id));
+    return c.json({ fullName, displayName, bio, emailOnReply, emailOnMention });
 });
 
 export default account;

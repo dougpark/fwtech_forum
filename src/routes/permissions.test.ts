@@ -34,6 +34,10 @@ describe('admin route guards', () => {
         expect(allowed(await statusFor('/api/notices', 'member'))).toBe(true);
         expect(await statusFor('/api/forum/categories', 'guest')).toBe(403);
         expect(allowed(await statusFor('/api/forum/categories', 'member'))).toBe(true);
+        expect(await statusFor('/api/forum/search?q=test', 'guest')).toBe(403);
+        expect(allowed(await statusFor('/api/forum/search?q=test', 'member'))).toBe(true);
+        expect(await statusFor('/api/notifications', 'guest')).toBe(403);
+        expect(allowed(await statusFor('/api/notifications', 'member'))).toBe(true);
     });
 
     test('editors reach staff pages but not admin-only pages', async () => {

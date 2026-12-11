@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { Check, ChevronDown, Clock, Home, Info, LifeBuoy, LogIn, LogOut, MessageSquare, Palette, Plus, Save, ShieldCheck, Trash2, UserRound, X } from 'lucide-vue-next';
-import { useRoute } from 'vue-router';
+import { Bell, Check, ChevronDown, Clock, Home, Info, LifeBuoy, LogIn, LogOut, MessageSquare, Palette, Plus, Save, Search, Settings, ShieldCheck, Trash2, UserRound, X } from 'lucide-vue-next';
+import { useRoute, useRouter } from 'vue-router';
 import { useTheme } from './composables/useTheme';
 import { signOutAndClearBrowserData } from './lib/session';
 import { useSiteSettings } from './composables/useSiteSettings';
@@ -23,6 +23,7 @@ interface AuthUser {
 
 const user = ref<AuthUser | null>(null);
 const route = useRoute();
+const router = useRouter();
 const navbarLogo = logoSvg;
 const { theme, themeOptions, applyTheme } = useTheme();
 const { siteName, loadSiteSettings } = useSiteSettings();
@@ -30,6 +31,17 @@ const envInfo = useEnvironmentBanner();
 const isAccountMenuOpen = ref(false);
 const isAccountPanelOpen = ref(false);
 const isAboutModalOpen = ref(false);
+const headerSearch = ref('');
+const unreadNotifications = ref(0);
+const isNotifMenuOpen = ref(false);
+const recentNotifications = ref<Array<{
+  id: number;
+  type: 'reply' | 'mention' | 'like';
+  topicId: number | null;
+  topicTitle: string;
+  actorName: string;
+  isRead: boolean;
+}>>([]);
 const profileFullName = ref('');
 const profileName = ref('');
 const loginEmails = ref<string[]>([]);
@@ -122,7 +134,53 @@ async function openAccountPanel() {
 }
 
 function toggleAccountMenu() {
+  isNotifMenuOpen.value = false;
   isAccountMenuOpen.value = !isAccountMenuOpen.value;
+}
+
+async function loadUnreadCount() {
+  if (!user.value?.matched) {
+    unreadNotifications.value = 0;
+    return;
+  }
+  try {
+    const response = await fetch('/api/notifications/unread-count');
+    if (response.ok) {
+      const data = await response.json() as { count?: number };
+      unreadNotifications.value = data.count ?? 0;
+    }
+  } catch {
+    // Non-critical
+  }
+}
+
+async function toggleNotificationsMenu() {
+  isAccountMenuOpen.value = false;
+  isNotifMenuOpen.value = !isNotifMenuOpen.value;
+  if (!isNotifMenuOpen.value) return;
+  try {
+    const response = await fetch('/api/notifications');
+    if (response.ok) {
+      recentNotifications.value = (await response.json()).slice(0, 6);
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+async function openNotificationFromHeader(item: { id: number; topicId: number | null; isRead: boolean }) {
+  isNotifMenuOpen.value = false;
+  if (!item.isRead) {
+    await fetch(`/api/notifications/${item.id}/read`, { method: 'POST' });
+    item.isRead = true;
+    unreadNotifications.value = Math.max(0, unreadNotifications.value - 1);
+  }
+  if (item.topicId) await router.push(`/forum/topics/${item.topicId}`);
+}
+
+function submitHeaderSearch() {
+  const q = headerSearch.value.trim();
+  router.push(q ? { path: '/forum', query: { q } } : { path: '/forum' });
 }
 
 function addLoginEmail() {
@@ -177,6 +235,7 @@ async function loadAuthUser() {
     }
     const data = await response.json() as { user: AuthUser; matched: boolean };
     user.value = { ...data.user, matched: data.matched };
+    loadUnreadCount();
 
     // Trigger last active banner if user was previously active, hasn't dismissed it in this session,
     // and the previous activity was at least 15 minutes ago.
@@ -213,7 +272,7 @@ watch(siteName, (value) => { document.title = value; }, { immediate: true });
 </script>
 
 <template>
-  <div class="min-h-dvh overflow-x-clip bg-app-bg text-content font-sans" :class="{ 'pt-8': envInfo }" @click="isAccountMenuOpen = false">
+  <div class="min-h-dvh overflow-x-clip bg-app-bg text-content font-sans" :class="{ 'pt-8': envInfo }" @click="isAccountMenuOpen = false; isNotifMenuOpen = false">
     <EnvironmentBanner />
     <header class="sticky z-30 border-b border-theme-border bg-surface" :class="envInfo ? 'top-8' : 'top-0'">
       <div class="relative max-w-5xl mx-auto flex items-center gap-2 px-4 py-3 sm:px-8">
@@ -225,6 +284,19 @@ watch(siteName, (value) => { document.title = value; }, { immediate: true });
           <span class="themed-logo h-10 w-10 shrink-0" aria-hidden="true" v-html="navbarLogo" />
           <span class="truncate">{{ siteName }}</span>
         </RouterLink>
+        <form
+          v-if="user?.matched"
+          class="relative hidden max-w-xs flex-1 md:block"
+          @submit.prevent="submitHeaderSearch"
+        >
+          <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-content-muted" />
+          <input
+            v-model="headerSearch"
+            type="search"
+            placeholder="Search topics or members..."
+            class="w-full rounded-xl border border-theme-border bg-app-bg/70 py-1.5 pl-9 pr-3 text-sm text-content focus:border-accent focus:bg-surface focus:outline-none focus:ring-2 focus:ring-accent/30"
+          />
+        </form>
         <nav v-if="user" class="hidden flex-1 items-center justify-center gap-1 md:flex" aria-label="Primary">
           <RouterLink
             v-for="item in desktopNavItems"
@@ -237,7 +309,58 @@ watch(siteName, (value) => { document.title = value; }, { immediate: true });
             {{ item.label }}
           </RouterLink>
         </nav>
-        <div class="flex shrink-0 items-center gap-2" :class="{ 'ml-auto': !user }">
+        <div class="flex shrink-0 items-center gap-1 sm:gap-2" :class="{ 'ml-auto': !user }">
+          <div v-if="user?.matched" class="relative" @click.stop>
+            <button
+              type="button"
+              class="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-content-muted transition-colors hover:bg-surface-hover hover:text-content"
+              aria-label="Notifications"
+              :aria-expanded="isNotifMenuOpen"
+              @click="toggleNotificationsMenu"
+            >
+              <Bell class="h-5 w-5" />
+              <span
+                v-if="unreadNotifications > 0"
+                class="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-surface"
+                aria-label="Unread notifications"
+              />
+            </button>
+            <div
+              v-if="isNotifMenuOpen"
+              class="absolute right-0 top-full z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-theme-border bg-surface p-2 shadow-lg"
+            >
+              <div class="flex items-center justify-between px-3 py-2">
+                <span class="text-sm font-semibold text-content">Notifications</span>
+                <RouterLink
+                  to="/notifications"
+                  class="text-xs font-medium text-accent hover:underline"
+                  @click="isNotifMenuOpen = false"
+                >
+                  View all
+                </RouterLink>
+              </div>
+              <p v-if="!recentNotifications.length" class="px-3 py-4 text-center text-xs text-content-muted">
+                No notifications yet.
+              </p>
+              <div v-else class="divide-y divide-theme-border">
+                <button
+                  v-for="item in recentNotifications"
+                  :key="item.id"
+                  type="button"
+                  class="flex w-full items-start gap-2 rounded-lg px-3 py-2.5 text-left text-xs text-content hover:bg-surface-hover"
+                  @click="openNotificationFromHeader(item)"
+                >
+                  <span class="min-w-0 flex-1">
+                    <strong class="font-semibold">{{ item.actorName }}</strong>
+                    {{ item.type === 'mention' ? ' mentioned you in ' : ' replied to ' }}
+                    <span class="font-medium">{{ item.topicTitle }}</span>
+                  </span>
+                  <span v-if="!item.isRead" class="mt-1 h-2 w-2 shrink-0 rounded-full bg-accent" />
+                </button>
+              </div>
+            </div>
+          </div>
+
           <div class="relative flex shrink-0 items-center gap-2" @click.stop>
             <template v-if="user">
               <button
@@ -278,6 +401,17 @@ watch(siteName, (value) => { document.title = value; }, { immediate: true });
                 <UserRound class="h-4 w-4 text-success" />
                 My Account
               </button>
+
+              <RouterLink
+                v-if="user.matched"
+                to="/settings"
+                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-content hover:bg-surface-hover"
+                role="menuitem"
+                @click="isAccountMenuOpen = false"
+              >
+                <Settings class="h-4 w-4 text-accent" />
+                Forum Settings
+              </RouterLink>
 
               <RouterLink
                 v-if="canAdmin(user)"

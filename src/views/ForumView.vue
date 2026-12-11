@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Lock, MessageCircle, MessageSquare, Pin, Plus, ThumbsUp } from 'lucide-vue-next';
+import { Lock, MessageCircle, MessageSquare, Pin, Plus, Search, ThumbsUp, UserRound, X } from 'lucide-vue-next';
 import ModalShell from '../components/ui/ModalShell.vue';
 import PostComposer from '../components/forum/PostComposer.vue';
 import { categoryBadgeClass, categoryIcon, formatRelativeTime } from '../components/forum/categoryIcons';
@@ -20,7 +20,7 @@ interface ForumTopicItem {
   id: number;
   title: string;
   bodyPreview: string;
-  categoryId: number;
+  categoryId?: number;
   categorySlug: string;
   categoryName: string;
   categoryColor: string;
@@ -30,9 +30,15 @@ interface ForumTopicItem {
   isLocked: boolean;
   replyCount: number;
   likeCount: number;
-  isUnread: boolean;
+  isUnread?: boolean;
   createdAt: string | null;
   lastPostAt: string | null;
+}
+
+interface SearchMemberItem {
+  id: number;
+  displayName: string;
+  bio: string | null;
 }
 
 const route = useRoute();
@@ -41,6 +47,9 @@ const router = useRouter();
 const categories = ref<ForumCategory[]>([]);
 const totalTopics = ref(0);
 const topics = ref<ForumTopicItem[]>([]);
+const searchMembers = ref<SearchMemberItem[]>([]);
+const searchInput = ref('');
+const activeSearchQuery = ref('');
 const forumWelcome = ref('Independent community forum for lifelong learners in Fort Worth.');
 
 const activeCategorySlug = ref<string>('');
@@ -65,6 +74,7 @@ const activeCategory = computed(() =>
 );
 
 const headingTitle = computed(() => {
+  if (activeSearchQuery.value) return `Search: "${activeSearchQuery.value}"`;
   if (activeTab.value === 'categories') return 'Categories';
   return activeCategory.value ? activeCategory.value.name : 'All Discussions';
 });
@@ -92,10 +102,23 @@ async function loadWelcome() {
 }
 
 async function loadTopics(append = false) {
-  if (activeTab.value === 'categories') return;
+  if (activeTab.value === 'categories' && !activeSearchQuery.value) return;
   isLoading.value = true;
   error.value = '';
   try {
+    if (activeSearchQuery.value) {
+      const params = new URLSearchParams({ q: activeSearchQuery.value });
+      if (activeCategorySlug.value) params.set('category', activeCategorySlug.value);
+      const response = await fetch(`/api/forum/search?${params.toString()}`);
+      if (!response.ok) throw new Error('Unable to search forum.');
+      const data = await response.json() as { topics: ForumTopicItem[]; members: SearchMemberItem[] };
+      topics.value = data.topics;
+      searchMembers.value = data.members;
+      hasMore.value = false;
+      return;
+    }
+
+    searchMembers.value = [];
     const params = new URLSearchParams({
       tab: activeTab.value,
       sort: sortBy.value,
@@ -114,11 +137,33 @@ async function loadTopics(append = false) {
   }
 }
 
+function submitSearch() {
+  const q = searchInput.value.trim();
+  activeSearchQuery.value = q;
+  const query: Record<string, string> = {};
+  if (activeCategorySlug.value) query.category = activeCategorySlug.value;
+  if (q) query.q = q;
+  router.replace({ query });
+  loadTopics();
+}
+
+function clearSearch() {
+  searchInput.value = '';
+  activeSearchQuery.value = '';
+  const query: Record<string, string> = {};
+  if (activeCategorySlug.value) query.category = activeCategorySlug.value;
+  router.replace({ query });
+  loadTopics();
+}
+
 function selectCategory(slug: string) {
   activeCategorySlug.value = slug;
   if (activeTab.value === 'categories') activeTab.value = 'latest';
   page.value = 1;
-  router.replace({ query: slug ? { category: slug } : {} });
+  const query: Record<string, string> = {};
+  if (slug) query.category = slug;
+  if (activeSearchQuery.value) query.q = activeSearchQuery.value;
+  router.replace({ query });
   loadTopics();
 }
 
@@ -178,9 +223,22 @@ watch(sortBy, () => {
   loadTopics();
 });
 
+watch(() => route.query.q, (nextQ) => {
+  const q = typeof nextQ === 'string' ? nextQ.trim() : '';
+  if (q !== activeSearchQuery.value) {
+    activeSearchQuery.value = q;
+    searchInput.value = q;
+    loadTopics();
+  }
+});
+
 onMounted(async () => {
   if (typeof route.query.category === 'string') {
     activeCategorySlug.value = route.query.category;
+  }
+  if (typeof route.query.q === 'string' && route.query.q.trim()) {
+    activeSearchQuery.value = route.query.q.trim();
+    searchInput.value = activeSearchQuery.value;
   }
   await Promise.all([loadCategories(), loadWelcome()]);
   await loadTopics();
@@ -262,11 +320,42 @@ onMounted(async () => {
         </button>
       </div>
 
+      <!-- Mobile search bar -->
+      <form class="relative md:hidden" @submit.prevent="submitSearch">
+        <Search class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-content-muted" />
+        <input
+          v-model="searchInput"
+          type="search"
+          placeholder="Search topics or members..."
+          class="w-full rounded-xl border border-theme-border bg-surface py-2.5 pl-10 pr-9 text-base text-content focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+        />
+        <button
+          v-if="searchInput"
+          type="button"
+          class="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-content-muted hover:text-content"
+          aria-label="Clear search"
+          @click="clearSearch"
+        >
+          <X class="h-4 w-4" />
+        </button>
+      </form>
+
       <!-- Heading & Action Bar -->
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="text-2xl font-semibold tracking-tight text-content">{{ headingTitle }}</h2>
-          <p v-if="activeCategory?.description && activeTab !== 'categories'" class="mt-1 text-sm text-content-muted">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-2xl font-semibold tracking-tight text-content">{{ headingTitle }}</h2>
+            <button
+              v-if="activeSearchQuery"
+              type="button"
+              class="inline-flex items-center gap-1 rounded-full border border-theme-border bg-surface px-3 py-1 text-xs font-medium text-content-muted hover:text-content"
+              @click="clearSearch"
+            >
+              <X class="h-3.5 w-3.5" />
+              Clear search
+            </button>
+          </div>
+          <p v-if="activeCategory?.description && activeTab !== 'categories' && !activeSearchQuery" class="mt-1 text-sm text-content-muted">
             {{ activeCategory.description }}
           </p>
         </div>
@@ -280,8 +369,24 @@ onMounted(async () => {
         </button>
       </div>
 
+      <!-- Matching Members (during search) -->
+      <div v-if="activeSearchQuery && searchMembers.length" class="space-y-2">
+        <p class="text-xs font-semibold uppercase tracking-wider text-content-muted">Matching Members</p>
+        <div class="flex flex-wrap gap-2">
+          <RouterLink
+            v-for="member in searchMembers"
+            :key="member.id"
+            :to="`/members/${member.id}`"
+            class="inline-flex items-center gap-2 rounded-full border border-theme-border bg-surface px-3.5 py-2 text-sm font-medium text-content hover:border-accent/40 hover:text-accent"
+          >
+            <UserRound class="h-4 w-4 text-accent" />
+            {{ member.displayName }}
+          </RouterLink>
+        </div>
+      </div>
+
       <!-- Filter Tabs & Sort -->
-      <div class="flex flex-wrap items-center justify-between gap-3">
+      <div v-if="!activeSearchQuery" class="flex flex-wrap items-center justify-between gap-3">
         <div class="inline-flex rounded-xl border border-theme-border bg-surface p-1" role="tablist">
           <button
             v-for="tab in ([

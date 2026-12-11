@@ -102,6 +102,31 @@ export async function sendAccessRequestOutcomeEmail(ctx: MailContext, toEmail: s
     await ctx.binding.send({ to: toEmail, from: fromHeader(ctx), replyTo: ctx.adminEmail, subject, html, text });
 }
 
+export async function sendForumNotificationEmail(
+    ctx: MailContext,
+    toEmail: string,
+    payload: { actorName: string; type: 'reply' | 'mention'; topicTitle: string; topicId: number },
+) {
+    const topicUrl = `${ctx.origin}/forum/topics/${payload.topicId}`;
+    const settingsUrl = `${ctx.origin}/settings`;
+    const t = emailTheme;
+    const actionText = payload.type === 'mention'
+        ? `${payload.actorName} mentioned you in "${payload.topicTitle}".`
+        : `${payload.actorName} replied to your discussion "${payload.topicTitle}".`;
+    const subject = payload.type === 'mention'
+        ? `${payload.actorName} mentioned you on ${ctx.siteName}`
+        : `New reply to "${payload.topicTitle}" on ${ctx.siteName}`;
+
+    const html = layout(escapeHtml(ctx.siteName), [
+        `<p>${escapeHtml(actionText)}</p>`,
+        button(topicUrl, 'View discussion'),
+        `<p style="color:${t.muted};font-size:13px;margin-top:24px">You can change your email notification preferences anytime in <a href="${settingsUrl}" style="color:${t.button}">Account Settings</a>.</p>`,
+    ].join(''));
+    const text = `${actionText}\n\nView discussion:\n${topicUrl}\n\nManage email preferences:\n${settingsUrl}`;
+
+    await ctx.binding.send({ to: toEmail, from: fromHeader(ctx), replyTo: ctx.adminEmail, subject, html, text });
+}
+
 // Logs provider failures without the recipient address (PII) — only its domain.
 export function logEmailFailure(label: string, error: unknown, recipient?: string) {
     const emailError = error as { code?: string; message?: string };

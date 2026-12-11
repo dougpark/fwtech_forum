@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
-import { categories, postLikes, posts, topicReads, topics, users } from '../db/schema';
-import { getDb, logActivity, parseId, type DB } from '../lib/context';
+import { and, asc, desc, eq, inArray, like, or, sql } from 'drizzle-orm';
+import { categories, notifications, postLikes, postMentions, posts, topicReads, topics, users } from '../db/schema';
+import { getDb, logActivity, mailContext, parseId, type DB } from '../lib/context';
+import { logEmailFailure, sendForumNotificationEmail, type MailContext } from '../lib/email';
+import { extractMentionedUserIds, stripMentionTokens } from '../lib/mentions';
 import { isEditor, requireAuth, requireMember, type AppEnv } from '../middleware/auth';
 
 const forumRoutes = new Hono<AppEnv>();
@@ -10,7 +12,7 @@ const memberOnly = [requireAuth(), requireMember()] as const;
 const PAGE_SIZE = 25;
 
 export function makeExcerpt(markdown: string, maxLength = 150): string {
-    const plain = markdown
+    const plain = stripMentionTokens(markdown)
         .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
         .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
         .replace(/[`*_~>#]/g, ' ')
@@ -393,6 +395,316 @@ export async function togglePostLike(db: DB, postId: number, userId: number) {
     return { liked, postLikeCount, topicLikeCount };
 }
 
+export async function processPostMentionsAndNotifications(
+    db: DB,
+    params: {
+        postId: number;
+        topicId: number;
+        topicTitle: string;
+        topicAuthorId: number;
+        actorId: number;
+        actorName: string;
+        bodyMarkdown: string;
+        isReply: boolean;
+        mailCtx?: MailContext | null;
+    },
+) {
+    const mentionedIds = extractMentionedUserIds(params.bodyMarkdown).filter((id) => id !== params.actorId);
+    const notifiedIds = new Set<number>();
+
+    if (mentionedIds.length) {
+        const validMembers = await db
+            .select({
+                id: users.id,
+                email: users.email,
+                isMember: users.isMember,
+                isOwner: users.isOwner,
+                isAdmin: users.isAdmin,
+                isEditor: users.isEditor,
+                isSuspended: users.isSuspended,
+                emailOnMention: users.emailOnMention,
+            })
+            .from(users)
+            .where(inArray(users.id, mentionedIds))
+            .all();
+
+        for (const member of validMembers) {
+            const isActiveMember = !member.isSuspended && Boolean(member.isMember || member.isOwner || member.isAdmin || member.isEditor);
+            if (!isActiveMember) continue;
+
+            await db.insert(postMentions)
+                .values({ postId: params.postId, mentionedUserId: member.id, createdAt: new Date() })
+                .onConflictDoNothing();
+            await db.insert(notifications).values({
+                userId: member.id,
+                actorUserId: params.actorId,
+                type: 'mention',
+                topicId: params.topicId,
+                postId: params.postId,
+                isRead: false,
+                createdAt: new Date(),
+            });
+            notifiedIds.add(member.id);
+
+            if (params.mailCtx && member.emailOnMention) {
+                try {
+                    await sendForumNotificationEmail(params.mailCtx, member.email, {
+                        actorName: params.actorName,
+                        type: 'mention',
+                        topicTitle: params.topicTitle,
+                        topicId: params.topicId,
+                    });
+                } catch (err) {
+                    logEmailFailure('Forum mention notification email failed', err, member.email);
+                }
+            }
+        }
+    }
+
+    if (params.isReply && params.topicAuthorId !== params.actorId && !notifiedIds.has(params.topicAuthorId)) {
+        const topicAuthor = await db
+            .select({ id: users.id, email: users.email, isSuspended: users.isSuspended, emailOnReply: users.emailOnReply })
+            .from(users)
+            .where(eq(users.id, params.topicAuthorId))
+            .get();
+
+        if (topicAuthor && !topicAuthor.isSuspended) {
+            await db.insert(notifications).values({
+                userId: topicAuthor.id,
+                actorUserId: params.actorId,
+                type: 'reply',
+                topicId: params.topicId,
+                postId: params.postId,
+                isRead: false,
+                createdAt: new Date(),
+            });
+
+            if (params.mailCtx && topicAuthor.emailOnReply) {
+                try {
+                    await sendForumNotificationEmail(params.mailCtx, topicAuthor.email, {
+                        actorName: params.actorName,
+                        type: 'reply',
+                        topicTitle: params.topicTitle,
+                        topicId: params.topicId,
+                    });
+                } catch (err) {
+                    logEmailFailure('Forum reply notification email failed', err, topicAuthor.email);
+                }
+            }
+        }
+    }
+}
+
+export async function searchForum(db: DB, rawQuery: string, categorySlug?: string) {
+    const q = rawQuery.trim();
+    if (!q) return { topics: [], members: [] };
+    const term = `%${q}%`;
+
+    const matchingPostTopicRows = await db
+        .select({ topicId: posts.topicId })
+        .from(posts)
+        .where(and(eq(posts.isHidden, false), like(posts.bodyMarkdown, term)))
+        .limit(100)
+        .all();
+    const postTopicIds = [...new Set(matchingPostTopicRows.map((r) => r.topicId))];
+
+    const topicConditions = [
+        eq(topics.isHidden, false),
+        postTopicIds.length
+            ? or(like(topics.title, term), inArray(topics.id, postTopicIds))
+            : like(topics.title, term),
+    ];
+
+    if (categorySlug) {
+        const cat = await db.select({ id: categories.id }).from(categories).where(eq(categories.slug, categorySlug)).get();
+        if (!cat) return { topics: [], members: [] };
+        topicConditions.push(eq(topics.categoryId, cat.id));
+    }
+
+    const [topicRows, memberRows] = await Promise.all([
+        db.select({
+            id: topics.id,
+            title: topics.title,
+            bodyPreview: topics.bodyPreview,
+            categorySlug: categories.slug,
+            categoryName: categories.name,
+            categoryColor: categories.colorToken,
+            authorId: topics.userId,
+            authorDisplayName: users.displayName,
+            authorFullName: users.fullName,
+            isPinned: topics.isPinned,
+            isLocked: topics.isLocked,
+            replyCount: topics.replyCount,
+            likeCount: topics.likeCount,
+            lastPostAt: topics.lastPostAt,
+            createdAt: topics.createdAt,
+        })
+            .from(topics)
+            .innerJoin(categories, eq(topics.categoryId, categories.id))
+            .innerJoin(users, eq(topics.userId, users.id))
+            .where(and(...topicConditions))
+            .orderBy(desc(topics.lastPostAt))
+            .limit(30)
+            .all(),
+        // Search approved, non-suspended members by displayName/fullName ONLY (never email).
+        db.select({
+            id: users.id,
+            displayName: users.displayName,
+            fullName: users.fullName,
+            bio: users.bio,
+            createdAt: users.createdAt,
+        })
+            .from(users)
+            .where(and(
+                eq(users.isSuspended, false),
+                or(eq(users.isMember, true), eq(users.isOwner, true), eq(users.isAdmin, true), eq(users.isEditor, true)),
+                or(like(users.displayName, term), like(users.fullName, term)),
+            ))
+            .orderBy(asc(users.displayName))
+            .limit(10)
+            .all(),
+    ]);
+
+    return {
+        topics: topicRows.map((row) => ({
+            id: row.id,
+            title: row.title,
+            bodyPreview: row.bodyPreview,
+            categorySlug: row.categorySlug,
+            categoryName: row.categoryName,
+            categoryColor: row.categoryColor,
+            authorId: row.authorId,
+            authorName: memberDisplayName({ displayName: row.authorDisplayName, fullName: row.authorFullName }),
+            isPinned: Boolean(row.isPinned),
+            isLocked: Boolean(row.isLocked),
+            replyCount: row.replyCount,
+            likeCount: row.likeCount,
+            createdAt: row.createdAt,
+            lastPostAt: row.lastPostAt,
+        })),
+        members: memberRows.map((m) => ({
+            id: m.id,
+            displayName: memberDisplayName(m),
+            bio: m.bio ?? null,
+            createdAt: m.createdAt,
+        })),
+    };
+}
+
+export async function getMemberProfile(db: DB, memberId: number) {
+    const member = await db
+        .select({
+            id: users.id,
+            displayName: users.displayName,
+            fullName: users.fullName,
+            bio: users.bio,
+            isMember: users.isMember,
+            isOwner: users.isOwner,
+            isAdmin: users.isAdmin,
+            isEditor: users.isEditor,
+            isSuspended: users.isSuspended,
+            createdAt: users.createdAt,
+        })
+        .from(users)
+        .where(eq(users.id, memberId))
+        .get();
+
+    const isActiveMember = member && !member.isSuspended && Boolean(member.isMember || member.isOwner || member.isAdmin || member.isEditor);
+    if (!isActiveMember) return null;
+
+    const [topicCountRow, replyCountRow, recentTopics, recentReplies] = await Promise.all([
+        db.select({ count: sql<number>`count(*)` }).from(topics)
+            .where(and(eq(topics.userId, memberId), eq(topics.isHidden, false))).get(),
+        db.select({ count: sql<number>`count(*)` }).from(posts)
+            .where(and(eq(posts.userId, memberId), eq(posts.isOpeningPost, false), eq(posts.isHidden, false))).get(),
+        db.select({
+            id: topics.id,
+            title: topics.title,
+            categoryName: categories.name,
+            categoryColor: categories.colorToken,
+            replyCount: topics.replyCount,
+            likeCount: topics.likeCount,
+            createdAt: topics.createdAt,
+        })
+            .from(topics)
+            .innerJoin(categories, eq(topics.categoryId, categories.id))
+            .where(and(eq(topics.userId, memberId), eq(topics.isHidden, false)))
+            .orderBy(desc(topics.createdAt))
+            .limit(10)
+            .all(),
+        db.select({
+            id: posts.id,
+            topicId: posts.topicId,
+            topicTitle: topics.title,
+            bodyMarkdown: posts.bodyMarkdown,
+            createdAt: posts.createdAt,
+        })
+            .from(posts)
+            .innerJoin(topics, eq(posts.topicId, topics.id))
+            .where(and(
+                eq(posts.userId, memberId),
+                eq(posts.isOpeningPost, false),
+                eq(posts.isHidden, false),
+                eq(topics.isHidden, false),
+            ))
+            .orderBy(desc(posts.createdAt))
+            .limit(10)
+            .all(),
+    ]);
+
+    return {
+        member: {
+            id: member.id,
+            displayName: memberDisplayName(member),
+            bio: member.bio ?? null,
+            createdAt: member.createdAt,
+            topicCount: Number(topicCountRow?.count ?? 0),
+            replyCount: Number(replyCountRow?.count ?? 0),
+        },
+        recentTopics,
+        recentReplies: recentReplies.map((r) => ({
+            id: r.id,
+            topicId: r.topicId,
+            topicTitle: r.topicTitle,
+            excerpt: makeExcerpt(r.bodyMarkdown, 140),
+            createdAt: r.createdAt,
+        })),
+    };
+}
+
+forumRoutes.get('/forum/search', ...memberOnly, async (c) => {
+    const q = c.req.query('q') ?? '';
+    const categorySlug = c.req.query('category')?.trim() || undefined;
+    return c.json(await searchForum(getDb(c), q, categorySlug));
+});
+
+forumRoutes.get('/forum/members/search', ...memberOnly, async (c) => {
+    const q = (c.req.query('q') ?? '').trim();
+    const db = getDb(c);
+    const term = `%${q}%`;
+    const rows = await db
+        .select({ id: users.id, displayName: users.displayName, fullName: users.fullName })
+        .from(users)
+        .where(and(
+            eq(users.isSuspended, false),
+            or(eq(users.isMember, true), eq(users.isOwner, true), eq(users.isAdmin, true), eq(users.isEditor, true)),
+            q ? or(like(users.displayName, term), like(users.fullName, term)) : undefined,
+        ))
+        .orderBy(asc(users.displayName))
+        .limit(8)
+        .all();
+
+    return c.json(rows.map((r) => ({ id: r.id, displayName: memberDisplayName(r) })));
+});
+
+forumRoutes.get('/forum/members/:id', ...memberOnly, async (c) => {
+    const memberId = parseId(c.req.param('id'));
+    if (!memberId) return c.json({ error: 'Invalid member ID.' }, 400);
+    const profile = await getMemberProfile(getDb(c), memberId);
+    if (!profile) return c.json({ error: 'Member not found.' }, 404);
+    return c.json(profile);
+});
+
 forumRoutes.get('/forum/categories', ...memberOnly, async (c) => {
     return c.json(await listForumCategories(getDb(c)));
 });
@@ -438,7 +750,19 @@ forumRoutes.post('/forum/topics', ...memberOnly, async (c) => {
         .from(categories).where(eq(categories.id, categoryId)).get();
     if (!cat || cat.isArchived) return c.json({ error: 'Selected category is not available.' }, 400);
 
-    const { topic } = await createForumTopic(db, user.id, { categoryId, title, bodyMarkdown, imageKey });
+    const { topic, openingPost } = await createForumTopic(db, user.id, { categoryId, title, bodyMarkdown, imageKey });
+    const ctx = await mailContext(c, db).catch(() => null);
+    await processPostMentionsAndNotifications(db, {
+        postId: openingPost.id,
+        topicId: topic.id,
+        topicTitle: topic.title,
+        topicAuthorId: user.id,
+        actorId: user.id,
+        actorName: memberDisplayName(user),
+        bodyMarkdown,
+        isReply: false,
+        mailCtx: ctx,
+    });
     return c.json({ id: topic.id }, 201);
 });
 
@@ -472,6 +796,18 @@ forumRoutes.post('/forum/topics/:id/replies', ...memberOnly, async (c) => {
     if (!isValidImageKey(imageKey)) return c.json({ error: 'Invalid image attachment.' }, 400);
 
     const reply = await createForumReply(db, topicId, user.id, { bodyMarkdown, imageKey });
+    const ctx = await mailContext(c, db).catch(() => null);
+    await processPostMentionsAndNotifications(db, {
+        postId: reply.id,
+        topicId,
+        topicTitle: topic.title,
+        topicAuthorId: topic.userId,
+        actorId: user.id,
+        actorName: memberDisplayName(user),
+        bodyMarkdown,
+        isReply: true,
+        mailCtx: ctx,
+    });
     return c.json({
         id: reply.id,
         topicId: reply.topicId,

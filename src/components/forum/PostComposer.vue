@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { Bold, ImagePlus, Italic, Link2, List, X } from 'lucide-vue-next';
+import { AtSign, Bold, ImagePlus, Italic, Link2, List, X } from 'lucide-vue-next';
+
+interface MentionCandidate {
+  id: number;
+  displayName: string;
+}
 
 const props = withDefaults(defineProps<{
   modelValue: string;
@@ -24,6 +29,77 @@ const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const isUploading = ref(false);
 const uploadError = ref('');
+
+// @mention autocomplete state
+const mentionOpen = ref(false);
+const mentionStart = ref(-1);
+const mentionCandidates = ref<MentionCandidate[]>([]);
+let mentionTimer: ReturnType<typeof setTimeout> | undefined;
+
+function handleInput(event: Event) {
+  const el = event.target as HTMLTextAreaElement;
+  const value = el.value;
+  emit('update:modelValue', value);
+
+  const cursor = el.selectionStart;
+  const beforeCursor = value.slice(0, cursor);
+  const match = beforeCursor.match(/(?:^|\s)@([a-zA-Z0-9 .'-]{0,30})$/);
+  if (!match) {
+    mentionOpen.value = false;
+    mentionStart.value = -1;
+    return;
+  }
+
+  const query = match[1] ?? '';
+  mentionStart.value = cursor - query.length - 1;
+  clearTimeout(mentionTimer);
+  mentionTimer = setTimeout(async () => {
+    try {
+      const response = await fetch(`/api/forum/members/search?q=${encodeURIComponent(query.trim())}`);
+      if (!response.ok) return;
+      mentionCandidates.value = await response.json() as MentionCandidate[];
+      mentionOpen.value = mentionCandidates.value.length > 0;
+    } catch {
+      mentionOpen.value = false;
+    }
+  }, 150);
+}
+
+function insertMention(member: MentionCandidate) {
+  const el = textareaRef.value;
+  if (!el || mentionStart.value < 0) return;
+  const cursor = el.selectionStart;
+  const token = `@[${member.displayName}](user:${member.id}) `;
+  const next = `${props.modelValue.slice(0, mentionStart.value)}${token}${props.modelValue.slice(cursor)}`;
+  emit('update:modelValue', next);
+  mentionOpen.value = false;
+  mentionStart.value = -1;
+  requestAnimationFrame(() => {
+    const nextPos = mentionStart.value >= 0 ? mentionStart.value + token.length : next.length;
+    el.focus();
+    el.setSelectionRange(nextPos, nextPos);
+  });
+}
+
+function triggerMention() {
+  const el = textareaRef.value;
+  if (!el) return;
+  const start = el.selectionStart;
+  const prefix = start > 0 && !/\s/.test(props.modelValue[start - 1]!) ? ' @' : '@';
+  const next = `${props.modelValue.slice(0, start)}${prefix}${props.modelValue.slice(el.selectionEnd)}`;
+  emit('update:modelValue', next);
+  requestAnimationFrame(async () => {
+    const pos = start + prefix.length;
+    el.focus();
+    el.setSelectionRange(pos, pos);
+    mentionStart.value = pos - 1;
+    const response = await fetch('/api/forum/members/search?q=');
+    if (response.ok) {
+      mentionCandidates.value = await response.json() as MentionCandidate[];
+      mentionOpen.value = mentionCandidates.value.length > 0;
+    }
+  });
+}
 
 function wrapSelection(prefix: string, suffix = '', fallback = 'text') {
   const el = textareaRef.value;
@@ -94,6 +170,10 @@ async function handleFileSelect(event: Event) {
         <Link2 class="h-3.5 w-3.5" />
         <span class="hidden sm:inline">Link</span>
       </button>
+      <button type="button" class="inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-content-muted hover:bg-surface hover:text-content" title="Mention a member" @click="triggerMention">
+        <AtSign class="h-3.5 w-3.5" />
+        <span class="hidden sm:inline">Mention</span>
+      </button>
       <template v-if="allowImage">
         <span class="mx-1 h-4 w-px bg-theme-border" aria-hidden="true" />
         <button
@@ -109,14 +189,36 @@ async function handleFileSelect(event: Event) {
       </template>
     </div>
 
-    <textarea
-      ref="textareaRef"
-      :value="modelValue"
-      :rows="rows"
-      :placeholder="placeholder"
-      class="-mt-2 w-full rounded-b-xl border border-theme-border bg-surface px-4 py-3 text-base text-content focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
-      @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
-    />
+    <div class="relative -mt-2">
+      <textarea
+        ref="textareaRef"
+        :value="modelValue"
+        :rows="rows"
+        :placeholder="placeholder"
+        class="w-full rounded-b-xl border border-theme-border bg-surface px-4 py-3 text-base text-content focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+        @input="handleInput"
+        @keydown.escape="mentionOpen = false"
+      />
+
+      <div
+        v-if="mentionOpen && mentionCandidates.length"
+        class="absolute left-0 right-0 z-20 mt-1 max-h-52 overflow-y-auto rounded-xl border border-theme-border bg-surface p-1 shadow-lg"
+        role="listbox"
+        aria-label="Mention a member"
+      >
+        <button
+          v-for="member in mentionCandidates"
+          :key="member.id"
+          type="button"
+          role="option"
+          class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-content hover:bg-surface-hover"
+          @mousedown.prevent="insertMention(member)"
+        >
+          <AtSign class="h-3.5 w-3.5 text-accent" />
+          <span class="font-medium">{{ member.displayName }}</span>
+        </button>
+      </div>
+    </div>
 
     <p v-if="uploadError" class="rounded-xl bg-danger-subtle p-2.5 text-xs text-danger">{{ uploadError }}</p>
 
