@@ -21,10 +21,17 @@ const guides: HelpGuide[] = Object.entries(rawGuides)
     const title = content.split(/\r?\n/).find((line) => /^#\s+/.test(line))?.replace(/^#\s+/, '').trim() ?? slug;
     return { slug, title, content };
   })
-  .sort((left, right) => left.title.localeCompare(right.title));
+  .sort((left, right) => {
+    if (left.slug === 'community-ground-rules') return -1;
+    if (right.slug === 'community-ground-rules') return 1;
+    return left.title.localeCompare(right.title);
+  });
 
 const selectedSlug = computed(() => typeof route.query.doc === 'string' ? route.query.doc : '');
-const selectedGuide = computed(() => guides.find((guide) => guide.slug === selectedSlug.value) ?? null);
+const selectedGuide = computed(() => {
+  if (!selectedSlug.value) return guides[0] ?? null;
+  return guides.find((guide) => guide.slug === selectedSlug.value) ?? null;
+});
 
 watch(selectedGuide, async (guide) => {
   if (selectedSlug.value && !guide) {

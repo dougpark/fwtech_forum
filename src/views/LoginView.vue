@@ -3,6 +3,9 @@ import { onMounted, ref, watch } from 'vue';
 import { Mail, UserPlus } from 'lucide-vue-next';
 import { useRoute, useRouter } from 'vue-router';
 import { useSiteSettings } from '../composables/useSiteSettings';
+import ModalShell from '../components/ui/ModalShell.vue';
+import MarkdownPreview from '../components/common/MarkdownPreview.vue';
+import groundRulesMd from '../content/docs/community-ground-rules.md?raw';
 
 const route = useRoute();
 const router = useRouter();
@@ -18,6 +21,7 @@ const isVerifying = ref(false);
 const message = ref('');
 const error = ref('');
 const stage = ref<'form' | 'code'>('form');
+const isGroundRulesOpen = ref(false);
 
 function switchMode(next: 'login' | 'register') {
   if (mode.value === next) return;
@@ -185,6 +189,13 @@ onMounted(loadSiteSettings);
           </span>
         </label>
 
+        <p v-if="mode === 'register'" class="text-xs text-content-muted">
+          By registering, you agree to our
+          <button type="button" class="font-medium text-accent hover:underline" @click="isGroundRulesOpen = true">
+            Community Ground Rules
+          </button>.
+        </p>
+
         <button
           type="submit"
           :disabled="isSending"
@@ -238,6 +249,19 @@ onMounted(loadSiteSettings);
       <p v-if="message" class="mt-5 rounded-xl bg-accent/10 p-3 text-sm text-accent">{{ message }}</p>
       <p v-if="error" class="mt-5 rounded-xl bg-danger-subtle p-3 text-sm text-danger">{{ error }}</p>
     </div>
+
+    <ModalShell v-if="isGroundRulesOpen" title="Community Ground Rules" @close="isGroundRulesOpen = false">
+      <MarkdownPreview :source="groundRulesMd" />
+      <div class="mt-6 flex justify-end">
+        <button
+          type="button"
+          class="rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-on-accent hover:opacity-90"
+          @click="isGroundRulesOpen = false"
+        >
+          Got it
+        </button>
+      </div>
+    </ModalShell>
   </section>
 </template>
 
