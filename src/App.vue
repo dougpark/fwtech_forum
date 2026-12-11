@@ -516,7 +516,12 @@ watch(siteName, (value) => { document.title = value; }, { immediate: true });
         </div>
         <p v-if="isLoadingEmails" class="py-6 text-sm text-content-muted">Loading...</p>
         <div v-else class="mt-4 space-y-2">
-          <label for="profile-full-name" class="block text-sm font-medium text-content">Full name</label>
+          <div v-if="user?.email" class="rounded-xl border border-theme-border bg-app-bg/60 px-3 py-2">
+            <p class="text-xs font-medium text-content-muted">Primary email (private)</p>
+            <p class="truncate text-sm font-medium text-content">{{ user.email }}</p>
+          </div>
+
+          <label for="profile-full-name" class="block pt-1 text-sm font-medium text-content">Full name</label>
           <input id="profile-full-name" v-model="profileFullName" type="text" required maxlength="100" placeholder="Jane Smith" class="w-full rounded-xl border border-theme-border bg-surface px-3 py-2 text-base text-content focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 sm:text-sm" />
 
           <label for="profile-name" class="block pt-2 text-sm font-medium text-content">Display name</label>
