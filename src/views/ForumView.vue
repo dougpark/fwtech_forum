@@ -27,6 +27,7 @@ interface ForumTopicItem {
   authorId: number;
   authorName: string;
   isPinned: boolean;
+  isPinnedGlobal?: boolean;
   isLocked: boolean;
   replyCount: number;
   likeCount: number;
@@ -481,7 +482,12 @@ onMounted(async () => {
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div class="min-w-0 flex-1 space-y-1.5">
                 <div class="flex flex-wrap items-center gap-2">
-                  <Pin v-if="topic.isPinned" class="h-4 w-4 shrink-0 text-accent" aria-label="Pinned" />
+                  <Pin
+                    v-if="topic.isPinnedGlobal || (activeCategorySlug && topic.isPinned)"
+                    class="h-4 w-4 shrink-0 text-accent"
+                    :aria-label="topic.isPinnedGlobal ? 'Pinned globally' : 'Pinned in category'"
+                    :title="topic.isPinnedGlobal ? 'Pinned globally' : 'Pinned in category'"
+                  />
                   <Lock v-if="topic.isLocked" class="h-4 w-4 shrink-0 text-content-muted" aria-label="Locked" />
                   <h3 class="text-base font-semibold text-content transition-colors group-hover:text-accent sm:text-lg">
                     {{ topic.title }}

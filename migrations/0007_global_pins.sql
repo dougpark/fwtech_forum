@@ -1,0 +1,1 @@
+ALTER TABLE `topics` ADD `is_pinned_global` integer DEFAULT false NOT NULL;

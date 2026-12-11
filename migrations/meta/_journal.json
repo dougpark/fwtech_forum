@@ -50,6 +50,13 @@
       "when": 1796963849945,
       "tag": "0006_rate_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796966362572,
+      "tag": "0007_global_pins",
+      "breakpoints": true
     }
   ]
 }

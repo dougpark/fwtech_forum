@@ -18,6 +18,7 @@ interface TopicDetail {
   authorId: number;
   authorName: string;
   isPinned: boolean;
+  isPinnedGlobal: boolean;
   isLocked: boolean;
   isHidden: boolean;
   replyCount: number;
@@ -183,7 +184,7 @@ async function hidePost(post: PostItem) {
   if (topic.value) topic.value.replyCount = Math.max(0, topic.value.replyCount - 1);
 }
 
-async function moderate(updates: { isPinned?: boolean; isLocked?: boolean; isHidden?: boolean; categoryId?: number }) {
+async function moderate(updates: { isPinned?: boolean; isPinnedGlobal?: boolean; isLocked?: boolean; isHidden?: boolean; categoryId?: number }) {
   if (!topic.value) return;
   const response = await fetch(`/api/forum/topics/${topic.value.id}/moderate`, {
     method: 'POST',
@@ -192,6 +193,18 @@ async function moderate(updates: { isPinned?: boolean; isLocked?: boolean; isHid
   });
   if (!response.ok) return;
   await loadTopic();
+}
+
+function pinScopeOf(item: TopicDetail): 'none' | 'category' | 'global' {
+  if (item.isPinnedGlobal) return 'global';
+  if (item.isPinned) return 'category';
+  return 'none';
+}
+
+function setPinScope(scope: string) {
+  if (scope === 'global') moderate({ isPinned: true, isPinnedGlobal: true });
+  else if (scope === 'category') moderate({ isPinned: true, isPinnedGlobal: false });
+  else moderate({ isPinned: false, isPinnedGlobal: false });
 }
 
 onMounted(loadTopic);
@@ -221,8 +234,11 @@ onMounted(loadTopic);
           <span class="rounded-full px-3 py-1 text-xs font-medium" :class="categoryBadgeClass(topic.categoryColor)">
             {{ topic.categoryName }}
           </span>
-          <span v-if="topic.isPinned" class="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2.5 py-0.5 text-xs font-medium text-accent">
-            <Pin class="h-3 w-3" /> Pinned
+          <span v-if="topic.isPinnedGlobal" class="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2.5 py-0.5 text-xs font-medium text-accent">
+            <Pin class="h-3 w-3" /> Pinned Globally
+          </span>
+          <span v-else-if="topic.isPinned" class="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2.5 py-0.5 text-xs font-medium text-accent">
+            <Pin class="h-3 w-3" /> Pinned in Category
           </span>
           <span v-if="topic.isLocked" class="inline-flex items-center gap-1 rounded-full bg-warning-subtle px-2.5 py-0.5 text-xs font-medium text-warning">
             <Lock class="h-3 w-3" /> Locked
@@ -241,14 +257,16 @@ onMounted(loadTopic);
 
         <!-- Moderator Controls -->
         <div v-if="topic.canModerate" class="flex flex-wrap items-center gap-2 border-t border-theme-border pt-4">
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 rounded-full border border-theme-border px-3 py-1.5 text-xs font-medium text-content hover:bg-app-bg"
-            @click="moderate({ isPinned: !topic.isPinned })"
+          <select
+            :value="pinScopeOf(topic)"
+            aria-label="Pin status"
+            class="rounded-full border border-theme-border bg-surface px-3 py-1.5 text-xs font-medium text-content focus:border-accent focus:outline-none"
+            @change="setPinScope(($event.target as HTMLSelectElement).value)"
           >
-            <Pin class="h-3.5 w-3.5" />
-            {{ topic.isPinned ? 'Unpin' : 'Pin' }}
-          </button>
+            <option value="none">Pin: None</option>
+            <option value="category">Pin: Category only</option>
+            <option value="global">Pin: All Discussions (Global)</option>
+          </select>
           <button
             type="button"
             class="inline-flex items-center gap-1.5 rounded-full border border-theme-border px-3 py-1.5 text-xs font-medium text-content hover:bg-app-bg"

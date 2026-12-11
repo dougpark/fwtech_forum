@@ -85,11 +85,15 @@ export async function listForumTopics(
     }
 
     const sortMode = options.tab === 'top' ? 'likes' : (options.sort ?? 'activity');
+    // Global pins float to the top of All Discussions and their category; category pins only float inside their category.
+    const pinOrder = options.categorySlug
+        ? [desc(topics.isPinnedGlobal), desc(topics.isPinned)]
+        : [desc(topics.isPinnedGlobal)];
     const orderBy = sortMode === 'likes'
-        ? [desc(topics.isPinned), desc(topics.likeCount), desc(topics.lastPostAt)]
+        ? [...pinOrder, desc(topics.likeCount), desc(topics.lastPostAt)]
         : sortMode === 'newest'
-            ? [desc(topics.isPinned), desc(topics.createdAt)]
-            : [desc(topics.isPinned), desc(topics.lastPostAt)];
+            ? [...pinOrder, desc(topics.createdAt)]
+            : [...pinOrder, desc(topics.lastPostAt)];
 
     const rows = await db
         .select({
@@ -104,6 +108,7 @@ export async function listForumTopics(
             authorDisplayName: users.displayName,
             authorFullName: users.fullName,
             isPinned: topics.isPinned,
+            isPinnedGlobal: topics.isPinnedGlobal,
             isLocked: topics.isLocked,
             isHidden: topics.isHidden,
             replyCount: topics.replyCount,
@@ -141,6 +146,7 @@ export async function listForumTopics(
             authorId: row.authorId,
             authorName: memberDisplayName({ displayName: row.authorDisplayName, fullName: row.authorFullName }),
             isPinned: Boolean(row.isPinned),
+            isPinnedGlobal: Boolean(row.isPinnedGlobal),
             isLocked: Boolean(row.isLocked),
             isHidden: Boolean(row.isHidden),
             replyCount: row.replyCount,
@@ -225,6 +231,7 @@ export async function getForumTopic(
             authorDisplayName: users.displayName,
             authorFullName: users.fullName,
             isPinned: topics.isPinned,
+            isPinnedGlobal: topics.isPinnedGlobal,
             isLocked: topics.isLocked,
             isHidden: topics.isHidden,
             replyCount: topics.replyCount,
@@ -299,6 +306,7 @@ export async function getForumTopic(
             authorId: topicRow.authorId,
             authorName: memberDisplayName({ displayName: topicRow.authorDisplayName, fullName: topicRow.authorFullName }),
             isPinned: Boolean(topicRow.isPinned),
+            isPinnedGlobal: Boolean(topicRow.isPinnedGlobal),
             isLocked: Boolean(topicRow.isLocked),
             isHidden: Boolean(topicRow.isHidden),
             replyCount: topicRow.replyCount,
@@ -932,11 +940,13 @@ forumRoutes.post('/forum/topics/:id/moderate', ...memberOnly, async (c) => {
 
     const body = await c.req.json<{
         isPinned?: boolean;
+        isPinnedGlobal?: boolean;
         isLocked?: boolean;
         isHidden?: boolean;
         categoryId?: number;
     }>().catch(() => ({} as {
         isPinned?: boolean;
+        isPinnedGlobal?: boolean;
         isLocked?: boolean;
         isHidden?: boolean;
         categoryId?: number;
@@ -944,6 +954,10 @@ forumRoutes.post('/forum/topics/:id/moderate', ...memberOnly, async (c) => {
 
     const updates: Partial<typeof topics.$inferInsert> = {};
     if (typeof body.isPinned === 'boolean') updates.isPinned = body.isPinned;
+    if (typeof body.isPinnedGlobal === 'boolean') {
+        updates.isPinnedGlobal = body.isPinnedGlobal;
+        if (body.isPinnedGlobal) updates.isPinned = true;
+    }
     if (typeof body.isLocked === 'boolean') updates.isLocked = body.isLocked;
     if (typeof body.isHidden === 'boolean') updates.isHidden = body.isHidden;
     if (body.categoryId !== undefined) {

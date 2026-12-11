@@ -220,6 +220,7 @@ export const topics = sqliteTable(
         title: text('title').notNull(),
         bodyPreview: text('body_preview').notNull().default(''),
         isPinned: integer('is_pinned', { mode: 'boolean' }).notNull().default(false),
+        isPinnedGlobal: integer('is_pinned_global', { mode: 'boolean' }).notNull().default(false),
         isLocked: integer('is_locked', { mode: 'boolean' }).notNull().default(false),
         isHidden: integer('is_hidden', { mode: 'boolean' }).notNull().default(false),
         replyCount: integer('reply_count').notNull().default(0),

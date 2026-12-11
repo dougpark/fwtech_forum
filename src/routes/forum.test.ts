@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { users } from '../db/schema';
+import { eq } from 'drizzle-orm';
+import { topics, users } from '../db/schema';
 import { extractMentionedUserIds, formatMentionsForMarkdown } from '../lib/mentions';
 import { createTestDb } from '../test/db';
 import {
@@ -157,5 +158,53 @@ describe('forum core', () => {
         expect(profile!.member.bio).toBe('Loves gardening & Wi-Fi');
         expect(profile!.member.topicCount).toBe(1);
         expect(JSON.stringify({ carolNotifs, aliceNotifs, searchByMember, profile })).not.toContain('secret@example.com');
+    });
+
+    test('global pins stay at top of All Discussions while category pins stay pinned only in their category', async () => {
+        const { db } = createTestDb();
+        const [member] = await db.insert(users)
+            .values({ email: 'pin-test@example.com', fullName: 'Doug Park', displayName: 'Doug Park', isMember: true })
+            .returning();
+        const { categories } = await listForumCategories(db);
+        const catA = categories[0]!;
+        const catB = categories[1]!;
+
+        const { topic: catPinned } = await createForumTopic(db, member!.id, {
+            categoryId: catA.id,
+            title: 'Category Pinned Old Topic',
+            bodyMarkdown: 'Pinned in category A only.',
+        });
+        const { topic: globalPinned } = await createForumTopic(db, member!.id, {
+            categoryId: catB.id,
+            title: 'Global Pinned Announcement',
+            bodyMarkdown: 'Pinned everywhere.',
+        });
+        const { topic: newestRegular } = await createForumTopic(db, member!.id, {
+            categoryId: catA.id,
+            title: 'Newest Regular Topic',
+            bodyMarkdown: 'Most recent post.',
+        });
+
+        await db.update(topics).set({ isPinned: true, isPinnedGlobal: false, lastPostAt: new Date('2026-12-01T00:00:00Z') })
+            .where(eq(topics.id, catPinned.id));
+        await db.update(topics).set({ isPinned: true, isPinnedGlobal: true, lastPostAt: new Date('2026-12-02T00:00:00Z') })
+            .where(eq(topics.id, globalPinned.id));
+        await db.update(topics).set({ lastPostAt: new Date('2026-12-10T00:00:00Z') })
+            .where(eq(topics.id, newestRegular.id));
+
+        // All Discussions: Global Pin first, then Newest Regular, then Category Pin (by activity).
+        const allList = await listForumTopics(db, member!.id);
+        expect(allList.topics.map((t) => t.title)).toEqual([
+            'Global Pinned Announcement',
+            'Newest Regular Topic',
+            'Category Pinned Old Topic',
+        ]);
+
+        // Inside Category A: Category Pin stays at the top ahead of Newest Regular!
+        const catAList = await listForumTopics(db, member!.id, { categorySlug: catA.slug });
+        expect(catAList.topics.map((t) => t.title)).toEqual([
+            'Category Pinned Old Topic',
+            'Newest Regular Topic',
+        ]);
     });
 });
