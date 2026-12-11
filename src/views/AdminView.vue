@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch, type Component } from 'vue';
-import { ChevronDown, ClipboardList, Clock, Gauge, Megaphone, ScrollText, Settings, ShieldCheck, Ticket, Users } from 'lucide-vue-next';
+import { ChevronDown, ClipboardList, Clock, FolderKanban, Gauge, Megaphone, ScrollText, Settings, ShieldCheck, Ticket, Users } from 'lucide-vue-next';
 import AdminAccessControlView from './AdminAccessControlView.vue';
 import AdminAccessRequestsView from './AdminAccessRequestsView.vue';
+import AdminCategoriesView from './AdminCategoriesView.vue';
 import AdminInviteCodesView from './AdminInviteCodesView.vue';
 import AdminLastSeenView from './AdminLastSeenView.vue';
 import AdminLoginUsersView from './AdminLoginUsersView.vue';
@@ -55,6 +56,13 @@ const adminMenuSections: AdminMenuSection[] = [
     icon: Megaphone,
     role: 'admin',
     feature: { label: 'Notices', description: 'Post announcements for the Home page.', icon: Megaphone, role: 'admin', component: AdminNoticesView },
+  },
+  {
+    label: 'Forum Categories',
+    description: 'Create, reorder, and archive discussion categories.',
+    icon: FolderKanban,
+    role: 'admin',
+    feature: { label: 'Forum Categories', description: 'Create, reorder, and archive discussion categories.', icon: FolderKanban, role: 'admin', component: AdminCategoriesView },
   },
   {
     label: 'User Management',

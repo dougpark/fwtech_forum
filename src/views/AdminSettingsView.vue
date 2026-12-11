@@ -8,6 +8,8 @@ const { siteName: sharedSiteName } = useSiteSettings();
 const adminEmail = ref('');
 const siteName = ref('');
 const openSignup = ref(false);
+const forumWelcome = ref('');
+const maxImageSizeMb = ref(5);
 const loading = ref(true);
 const saving = ref(false);
 const error = ref('');
@@ -19,10 +21,18 @@ async function load(): Promise<void> {
   try {
     const response = await fetch('/api/admin/settings');
     if (!response.ok) throw new Error('Unable to load settings.');
-    const data = await response.json() as { adminEmail: string; siteName: string; openSignup: boolean };
+    const data = await response.json() as {
+      adminEmail: string;
+      siteName: string;
+      openSignup: boolean;
+      forumWelcome: string;
+      maxImageSizeMb: number;
+    };
     adminEmail.value = data.adminEmail;
     siteName.value = data.siteName;
     openSignup.value = data.openSignup;
+    forumWelcome.value = data.forumWelcome;
+    maxImageSizeMb.value = data.maxImageSizeMb;
   } catch (loadError) {
     error.value = loadError instanceof Error ? loadError.message : 'Unable to load settings.';
   } finally {
@@ -38,13 +48,28 @@ async function save(): Promise<void> {
     const response = await fetch('/api/admin/settings', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ adminEmail: adminEmail.value, siteName: siteName.value, openSignup: openSignup.value }),
+      body: JSON.stringify({
+        adminEmail: adminEmail.value,
+        siteName: siteName.value,
+        openSignup: openSignup.value,
+        forumWelcome: forumWelcome.value,
+        maxImageSizeMb: Number(maxImageSizeMb.value),
+      }),
     });
-    const data = await response.json() as { error?: string; adminEmail: string; siteName: string; openSignup: boolean };
+    const data = await response.json() as {
+      error?: string;
+      adminEmail: string;
+      siteName: string;
+      openSignup: boolean;
+      forumWelcome: string;
+      maxImageSizeMb: number;
+    };
     if (!response.ok) throw new Error(data.error ?? 'Unable to save settings.');
     adminEmail.value = data.adminEmail;
     siteName.value = data.siteName;
     openSignup.value = data.openSignup;
+    forumWelcome.value = data.forumWelcome;
+    maxImageSizeMb.value = data.maxImageSizeMb;
     sharedSiteName.value = data.siteName;
     saved.value = true;
   } catch (saveError) {
@@ -84,6 +109,32 @@ onMounted(load);
           <span class="mt-1 block text-xs text-content-muted">When on, anyone who signs in with a new email becomes a member automatically. When off, new people must submit an access request for an admin to approve.</span>
         </span>
       </label>
+
+      <div class="border-t border-theme-border pt-4">
+        <label class="mb-1 block text-sm font-medium text-content" for="forum-welcome">Forum Sidebar Blurb</label>
+        <textarea
+          id="forum-welcome"
+          v-model="forumWelcome"
+          rows="2"
+          maxlength="300"
+          class="w-full rounded-xl border border-theme-border bg-surface px-3 py-2 text-base text-content focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 sm:text-sm"
+        />
+        <p class="mt-1 text-xs text-content-muted">Shown in the bottom-left card of the forum sidebar.</p>
+      </div>
+
+      <div>
+        <label class="mb-1 block text-sm font-medium text-content" for="max-image-size">Max Photo Upload Size (MB)</label>
+        <input
+          id="max-image-size"
+          v-model.number="maxImageSizeMb"
+          type="number"
+          min="1"
+          max="20"
+          step="1"
+          class="w-32 rounded-xl border border-theme-border bg-surface px-3 py-2 text-base text-content focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 sm:text-sm"
+        />
+        <p class="mt-1 text-xs text-content-muted">Maximum size (1–20 MB) for photos attached to topics and replies.</p>
+      </div>
 
       <p v-if="error" class="rounded-xl bg-danger-subtle p-3 text-sm text-danger">{{ error }}</p>
       <p v-if="saved" class="rounded-xl bg-success-subtle p-3 text-sm text-success">Settings saved.</p>

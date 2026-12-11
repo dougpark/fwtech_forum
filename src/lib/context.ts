@@ -1,7 +1,14 @@
 import type { Context } from 'hono';
 import { drizzle } from 'drizzle-orm/d1';
 import { activityLogs, ACTIVITY_LOG_CATEGORIES } from '../db/schema';
-import { DEFAULT_ADMIN_EMAIL, DEFAULT_OPEN_SIGNUP, DEFAULT_SITE_NAME, SETTING_KEYS } from './config';
+import {
+    DEFAULT_ADMIN_EMAIL,
+    DEFAULT_FORUM_WELCOME,
+    DEFAULT_MAX_IMAGE_SIZE_MB,
+    DEFAULT_OPEN_SIGNUP,
+    DEFAULT_SITE_NAME,
+    SETTING_KEYS,
+} from './config';
 import { getSetting } from './settings';
 import type { MailContext } from './email';
 import type { AppEnv } from '../middleware/auth';
@@ -12,12 +19,20 @@ export type AppContext = Context<AppEnv>;
 export const getDb = (c: AppContext): DB => drizzle(c.env.DB);
 
 export async function getSiteSettings(db: DB) {
-    const [siteName, adminEmail, openSignup] = await Promise.all([
+    const [siteName, adminEmail, openSignup, forumWelcome, maxImageSizeMb] = await Promise.all([
         getSetting(db, SETTING_KEYS.siteName, DEFAULT_SITE_NAME),
         getSetting(db, SETTING_KEYS.adminEmail, DEFAULT_ADMIN_EMAIL),
         getSetting(db, SETTING_KEYS.openSignup, DEFAULT_OPEN_SIGNUP),
+        getSetting(db, SETTING_KEYS.forumWelcome, DEFAULT_FORUM_WELCOME),
+        getSetting(db, SETTING_KEYS.maxImageSizeMb, DEFAULT_MAX_IMAGE_SIZE_MB),
     ]);
-    return { siteName, adminEmail, openSignup: Boolean(openSignup) };
+    return {
+        siteName,
+        adminEmail,
+        openSignup: Boolean(openSignup),
+        forumWelcome: String(forumWelcome || DEFAULT_FORUM_WELCOME),
+        maxImageSizeMb: Number(maxImageSizeMb) || DEFAULT_MAX_IMAGE_SIZE_MB,
+    };
 }
 
 export async function mailContext(c: AppContext, db: DB): Promise<MailContext> {

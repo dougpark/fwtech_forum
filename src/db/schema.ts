@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, index, uniqueIndex, primaryKey } from 'drizzle-orm/sqlite-core';
 
 // ==========================================
 // AUTHENTICATION & USERS
@@ -171,10 +171,117 @@ export const notices = sqliteTable(
 );
 
 // ==========================================
+// FORUM
+// ==========================================
+
+export const categories = sqliteTable(
+    'categories',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        slug: text('slug').notNull(),
+        name: text('name').notNull(),
+        description: text('description'),
+        icon: text('icon').notNull().default('message-square'),
+        colorToken: text('color_token').notNull().default('accent'),
+        sortOrder: integer('sort_order').notNull().default(0),
+        isArchived: integer('is_archived', { mode: 'boolean' }).notNull().default(false),
+        createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
+    },
+    (table) => [
+        uniqueIndex('idx_categories_slug_unique').on(table.slug),
+        index('idx_categories_sort').on(table.isArchived, table.sortOrder),
+    ]
+);
+
+export const topics = sqliteTable(
+    'topics',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        categoryId: integer('category_id')
+            .notNull()
+            .references(() => categories.id, { onDelete: 'restrict' }),
+        userId: integer('user_id')
+            .notNull()
+            .references(() => users.id, { onDelete: 'cascade' }),
+        title: text('title').notNull(),
+        bodyPreview: text('body_preview').notNull().default(''),
+        isPinned: integer('is_pinned', { mode: 'boolean' }).notNull().default(false),
+        isLocked: integer('is_locked', { mode: 'boolean' }).notNull().default(false),
+        isHidden: integer('is_hidden', { mode: 'boolean' }).notNull().default(false),
+        replyCount: integer('reply_count').notNull().default(0),
+        likeCount: integer('like_count').notNull().default(0),
+        createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
+        lastPostAt: integer('last_post_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
+    },
+    (table) => [
+        index('idx_topics_category_last_post').on(table.categoryId, table.isHidden, table.isPinned, table.lastPostAt),
+        index('idx_topics_last_post').on(table.isHidden, table.isPinned, table.lastPostAt),
+        index('idx_topics_user').on(table.userId),
+    ]
+);
+
+export const posts = sqliteTable(
+    'posts',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        topicId: integer('topic_id')
+            .notNull()
+            .references(() => topics.id, { onDelete: 'cascade' }),
+        userId: integer('user_id')
+            .notNull()
+            .references(() => users.id, { onDelete: 'cascade' }),
+        bodyMarkdown: text('body_markdown').notNull(),
+        imageKey: text('image_key'),
+        isOpeningPost: integer('is_opening_post', { mode: 'boolean' }).notNull().default(false),
+        isHidden: integer('is_hidden', { mode: 'boolean' }).notNull().default(false),
+        createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
+        updatedAt: integer('updated_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
+    },
+    (table) => [
+        index('idx_posts_topic_created').on(table.topicId, table.createdAt),
+        index('idx_posts_user').on(table.userId),
+    ]
+);
+
+export const postLikes = sqliteTable(
+    'post_likes',
+    {
+        postId: integer('post_id')
+            .notNull()
+            .references(() => posts.id, { onDelete: 'cascade' }),
+        userId: integer('user_id')
+            .notNull()
+            .references(() => users.id, { onDelete: 'cascade' }),
+        createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
+    },
+    (table) => [
+        primaryKey({ columns: [table.postId, table.userId] }),
+        index('idx_post_likes_user').on(table.userId),
+    ]
+);
+
+export const topicReads = sqliteTable(
+    'topic_reads',
+    {
+        userId: integer('user_id')
+            .notNull()
+            .references(() => users.id, { onDelete: 'cascade' }),
+        topicId: integer('topic_id')
+            .notNull()
+            .references(() => topics.id, { onDelete: 'cascade' }),
+        lastReadAt: integer('last_read_at', { mode: 'timestamp' }).notNull(),
+    },
+    (table) => [
+        primaryKey({ columns: [table.userId, table.topicId] }),
+        index('idx_topic_reads_topic').on(table.topicId),
+    ]
+);
+
+// ==========================================
 // AUDIT & SETTINGS
 // ==========================================
 
-export const ACTIVITY_LOG_CATEGORIES = ['access_control', 'access_request', 'user_management', 'settings', 'invite_codes', 'notices'] as const;
+export const ACTIVITY_LOG_CATEGORIES = ['access_control', 'access_request', 'user_management', 'settings', 'invite_codes', 'notices', 'forum'] as const;
 
 export const activityLogs = sqliteTable(
     'activity_logs',

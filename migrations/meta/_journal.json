@@ -22,6 +22,13 @@
       "when": 1796947057715,
       "tag": "0002_milestone2_notices",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796947297987,
+      "tag": "0003_milestone3_forum_core",
+      "breakpoints": true
     }
   ]
 }
