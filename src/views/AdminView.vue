@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch, type Component } from 'vue';
-import { ChevronDown, ClipboardList, Clock, Gauge, ScrollText, Settings, ShieldCheck, Ticket, Users } from 'lucide-vue-next';
+import { ChevronDown, ClipboardList, Clock, Gauge, Megaphone, ScrollText, Settings, ShieldCheck, Ticket, Users } from 'lucide-vue-next';
 import AdminAccessControlView from './AdminAccessControlView.vue';
 import AdminAccessRequestsView from './AdminAccessRequestsView.vue';
 import AdminInviteCodesView from './AdminInviteCodesView.vue';
 import AdminLastSeenView from './AdminLastSeenView.vue';
 import AdminLoginUsersView from './AdminLoginUsersView.vue';
 import AdminLogsView from './AdminLogsView.vue';
+import AdminNoticesView from './AdminNoticesView.vue';
 import AdminSettingsView from './AdminSettingsView.vue';
 import AdminStatusView from './AdminStatusView.vue';
 
@@ -47,6 +48,13 @@ const adminMenuSections: AdminMenuSection[] = [
     icon: Gauge,
     role: 'staff',
     feature: { label: 'Status', description: 'Accounts, requests, and active users.', icon: Gauge, role: 'staff', component: AdminStatusView },
+  },
+  {
+    label: 'Notices',
+    description: 'Post announcements for the Home page.',
+    icon: Megaphone,
+    role: 'admin',
+    feature: { label: 'Notices', description: 'Post announcements for the Home page.', icon: Megaphone, role: 'admin', component: AdminNoticesView },
   },
   {
     label: 'User Management',

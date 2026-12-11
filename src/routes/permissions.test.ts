@@ -26,23 +26,25 @@ describe('admin route guards', () => {
 
     test('members and guests cannot reach any admin endpoint', async () => {
         for (const role of ['member', 'guest']) {
-            for (const path of ['/api/admin/status', '/api/admin/log-viewer/logs', '/api/admin/login-users', '/api/admin/settings', '/api/admin/invite-codes']) {
+            for (const path of ['/api/admin/status', '/api/admin/log-viewer/logs', '/api/admin/login-users', '/api/admin/settings', '/api/admin/invite-codes', '/api/admin/notices']) {
                 expect(await statusFor(path, role), `${role} ${path}`).toBe(403);
             }
         }
+        expect(await statusFor('/api/notices', 'guest')).toBe(403);
+        expect(allowed(await statusFor('/api/notices', 'member'))).toBe(true);
     });
 
     test('editors reach staff pages but not admin-only pages', async () => {
         for (const path of ['/api/admin/status', '/api/admin/log-viewer/logs', '/api/admin/log-viewer/last-seen', '/api/admin/access-requests/count']) {
             expect(allowed(await statusFor(path, 'editor')), path).toBe(true);
         }
-        for (const path of ['/api/admin/login-users', '/api/admin/users/with-access', '/api/admin/settings', '/api/admin/access-requests', '/api/admin/invite-codes']) {
+        for (const path of ['/api/admin/login-users', '/api/admin/users/with-access', '/api/admin/settings', '/api/admin/access-requests', '/api/admin/invite-codes', '/api/admin/notices']) {
             expect(await statusFor(path, 'editor'), path).toBe(403);
         }
     });
 
     test('admins reach admin-only pages', async () => {
-        for (const path of ['/api/admin/login-users', '/api/admin/users/with-access', '/api/admin/settings', '/api/admin/invite-codes']) {
+        for (const path of ['/api/admin/login-users', '/api/admin/users/with-access', '/api/admin/settings', '/api/admin/invite-codes', '/api/admin/notices']) {
             expect(allowed(await statusFor(path, 'admin')), path).toBe(true);
         }
     });

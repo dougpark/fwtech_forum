@@ -17,6 +17,7 @@ const router = createRouter({
     routes: [
         { path: '/', redirect: '/home' },
         { path: '/home', name: 'home', meta: { requiresMember: true }, component: () => import('../views/HomeView.vue') },
+        { path: '/forum', name: 'forum', meta: { requiresMember: true }, component: () => import('../views/ForumView.vue') },
         { path: '/login', name: 'login', meta: { guestOnly: true }, component: () => import('../views/LoginView.vue') },
         { path: '/auth/verify', name: 'verify', component: () => import('../views/VerifyView.vue') },
         { path: '/access-request', name: 'access-request', meta: { requiresAuth: true }, component: () => import('../views/AccessRequestView.vue') },

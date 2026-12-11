@@ -152,11 +152,29 @@ export const inviteCodeRedemptions = sqliteTable(
     ]
 );
 
+export const notices = sqliteTable(
+    'notices',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        title: text('title').notNull(),
+        bodyMarkdown: text('body_markdown').notNull(),
+        isPinned: integer('is_pinned', { mode: 'boolean' }).notNull().default(false),
+        isPublished: integer('is_published', { mode: 'boolean' }).notNull().default(true),
+        expiresAt: integer('expires_at', { mode: 'timestamp' }),
+        authorUserId: integer('author_user_id').references(() => users.id, { onDelete: 'set null' }),
+        createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
+        updatedAt: integer('updated_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
+    },
+    (table) => [
+        index('idx_notices_published_pinned').on(table.isPublished, table.isPinned, table.createdAt),
+    ]
+);
+
 // ==========================================
 // AUDIT & SETTINGS
 // ==========================================
 
-export const ACTIVITY_LOG_CATEGORIES = ['access_control', 'access_request', 'user_management', 'settings', 'invite_codes'] as const;
+export const ACTIVITY_LOG_CATEGORIES = ['access_control', 'access_request', 'user_management', 'settings', 'invite_codes', 'notices'] as const;
 
 export const activityLogs = sqliteTable(
     'activity_logs',

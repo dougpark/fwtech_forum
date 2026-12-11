@@ -17,6 +17,7 @@ const CATEGORY_OPTIONS = [
   { value: 'access_control', label: 'Access Control' },
   { value: 'access_request', label: 'Access Request' },
   { value: 'invite_codes', label: 'Invite Codes' },
+  { value: 'notices', label: 'Notices' },
   { value: 'user_management', label: 'User Management' },
   { value: 'settings', label: 'Settings' },
 ];

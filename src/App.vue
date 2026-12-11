@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { Check, ChevronDown, Clock, Home, Info, LifeBuoy, LogIn, LogOut, Palette, Plus, Save, ShieldCheck, Trash2, UserRound, X } from 'lucide-vue-next';
+import { Check, ChevronDown, Clock, Home, Info, LifeBuoy, LogIn, LogOut, MessageSquare, Palette, Plus, Save, ShieldCheck, Trash2, UserRound, X } from 'lucide-vue-next';
 import { useRoute } from 'vue-router';
 import { useTheme } from './composables/useTheme';
 import { signOutAndClearBrowserData } from './lib/session';
@@ -53,6 +53,7 @@ function canAdmin(authUser: AuthUser | null): boolean {
 
 const primaryNavItems = [
   { key: 'home', label: 'Home', to: '/home', icon: Home, match: (path: string) => path.startsWith('/home') },
+  { key: 'forum', label: 'Forum', to: '/forum', icon: MessageSquare, match: (path: string) => path.startsWith('/forum') },
   { key: 'help', label: 'Help', to: '/help', icon: LifeBuoy, match: (path: string) => path.startsWith('/help') },
   { key: 'admin', label: 'Admin', to: '/admin', icon: ShieldCheck, match: (path: string) => path.startsWith('/admin'), adminOnly: true },
 ];
