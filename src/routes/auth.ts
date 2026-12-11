@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { accessRequests, magicLinkRateLimits, magicTokens, sessions, userLoginEmails, users } from '../db/schema';
 import { completeLogin, createMagicLinkToken, expiredSessionCookie, hashToken, normalizeEmail, sessionCookie, SESSION_COOKIE, verifyCodeAndConsume } from '../lib/auth';
 import { redeemInviteCode, validateInviteCode } from '../lib/invite-codes';
+import { checkRateLimit, clientIp } from '../lib/rate-limit';
 import { logEmailFailure, sendAccessRequestAdminNotificationEmail, sendMagicLinkEmail } from '../lib/email';
 import { getDb, getSiteSettings, isValidEmail, logActivity, mailContext, type AppContext, type DB } from '../lib/context';
 import { getCookie, isMember, requireAuth, type AppEnv } from '../middleware/auth';
@@ -111,8 +112,18 @@ async function loginResponse(c: AppContext, db: DB, email: string, pending?: Pen
 
 auth.post('/auth/request-link', async (c) => {
     const db = getDb(c);
-    const body = await c.req.json<{ email?: string; mode?: 'login' | 'register'; fullName?: string; inviteCode?: string }>()
-        .catch(() => ({} as { email?: string; mode?: 'login' | 'register'; fullName?: string; inviteCode?: string }));
+    const body = await c.req.json<{ email?: string; mode?: 'login' | 'register'; fullName?: string; inviteCode?: string; website?: string }>()
+        .catch(() => ({} as { email?: string; mode?: 'login' | 'register'; fullName?: string; inviteCode?: string; website?: string }));
+
+    // Silent honeypot: real users never see or fill this field; bots get a no-op response.
+    if (body.website?.trim()) return c.json({ message: SENT_MESSAGE });
+
+    const ipLimit = await checkRateLimit(db, `auth_ip:${clientIp(c)}`, { max: 10, windowMs: 15 * 60_000 });
+    if (!ipLimit.allowed) {
+        c.header('Retry-After', String(ipLimit.retryAfterSeconds));
+        return c.json({ error: 'Too many sign-in attempts from this network. Please wait a few minutes and try again.' }, 429);
+    }
+
     const email = normalizeEmail(body.email ?? '');
     if (!isValidEmail(email)) return c.json({ error: 'Enter a valid email address.' }, 400);
 

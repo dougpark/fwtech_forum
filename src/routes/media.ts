@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { getDb, getSiteSettings } from '../lib/context';
+import { checkRateLimit } from '../lib/rate-limit';
 import { requireAuth, requireMember, type AppEnv } from '../middleware/auth';
 
 const mediaRoutes = new Hono<AppEnv>();
@@ -14,6 +15,11 @@ const ALLOWED_IMAGE_TYPES: Record<string, string> = {
 mediaRoutes.post('/media/upload', requireAuth(), requireMember(), async (c) => {
     const db = getDb(c);
     const user = c.get('user');
+    const limit = await checkRateLimit(db, `media_upload:${user.id}`, { max: 10, windowMs: 10 * 60_000 });
+    if (!limit.allowed) {
+        c.header('Retry-After', String(limit.retryAfterSeconds));
+        return c.json({ error: 'Too many photo uploads in a short time. Please wait a few minutes and try again.' }, 429);
+    }
     const { maxImageSizeMb } = await getSiteSettings(db);
     const maxBytes = maxImageSizeMb * 1024 * 1024;
 

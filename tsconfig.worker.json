@@ -21,6 +21,8 @@
     "src/lib/invite-codes.ts",
     "src/lib/invite-codes.test.ts",
     "src/lib/mentions.ts",
+    "src/lib/rate-limit.ts",
+    "src/lib/rate-limit.test.ts",
     "src/lib/settings.ts",
     "src/routes/**/*.test.ts",
     "src/test/**/*.ts",

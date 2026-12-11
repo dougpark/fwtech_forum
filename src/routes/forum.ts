@@ -4,6 +4,7 @@ import { categories, notifications, postLikes, postMentions, posts, topicReads, 
 import { getDb, logActivity, mailContext, parseId, type DB } from '../lib/context';
 import { logEmailFailure, sendForumNotificationEmail, type MailContext } from '../lib/email';
 import { extractMentionedUserIds, stripMentionTokens } from '../lib/mentions';
+import { checkRateLimit } from '../lib/rate-limit';
 import { isEditor, requireAuth, requireMember, type AppEnv } from '../middleware/auth';
 
 const forumRoutes = new Hono<AppEnv>();
@@ -724,6 +725,11 @@ forumRoutes.get('/forum/topics', ...memberOnly, async (c) => {
 forumRoutes.post('/forum/topics', ...memberOnly, async (c) => {
     const db = getDb(c);
     const user = c.get('user');
+    const limit = await checkRateLimit(db, `forum_topic:${user.id}`, { max: 5, windowMs: 10 * 60_000 });
+    if (!limit.allowed) {
+        c.header('Retry-After', String(limit.retryAfterSeconds));
+        return c.json({ error: 'You are posting new topics a bit too quickly. Please wait a few minutes and try again.' }, 429);
+    }
     const body = await c.req.json<{
         categoryId?: number;
         title?: string;
@@ -779,6 +785,11 @@ forumRoutes.get('/forum/topics/:id', ...memberOnly, async (c) => {
 forumRoutes.post('/forum/topics/:id/replies', ...memberOnly, async (c) => {
     const db = getDb(c);
     const user = c.get('user');
+    const limit = await checkRateLimit(db, `forum_reply:${user.id}`, { max: 15, windowMs: 10 * 60_000 });
+    if (!limit.allowed) {
+        c.header('Retry-After', String(limit.retryAfterSeconds));
+        return c.json({ error: 'You are posting replies a bit too quickly. Please wait a minute and try again.' }, 429);
+    }
     const topicId = parseId(c.req.param('id'));
     if (!topicId) return c.json({ error: 'Invalid topic ID.' }, 400);
 

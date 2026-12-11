@@ -15,6 +15,7 @@ const mode = ref<'login' | 'register'>(route.name === 'register' || route.query.
 const email = ref('');
 const fullName = ref('');
 const inviteCode = ref(typeof route.query.code === 'string' ? route.query.code : '');
+const website = ref('');
 const code = ref('');
 const isSending = ref(false);
 const isVerifying = ref(false);
@@ -42,8 +43,8 @@ async function requestLink() {
   error.value = '';
   try {
     const payload = mode.value === 'register'
-      ? { mode: 'register', email: email.value, fullName: fullName.value, inviteCode: inviteCode.value }
-      : { mode: 'login', email: email.value };
+      ? { mode: 'register', email: email.value, fullName: fullName.value, inviteCode: inviteCode.value, website: website.value }
+      : { mode: 'login', email: email.value, website: website.value };
 
     const response = await fetch('/api/auth/request-link', {
       method: 'POST',
@@ -146,6 +147,13 @@ onMounted(loadSiteSettings);
 
       <!-- Sign In / Register Form -->
       <form v-if="stage === 'form'" class="space-y-4" @submit.prevent="requestLink">
+        <div class="sr-only" aria-hidden="true">
+          <label>
+            Website
+            <input v-model="website" type="text" name="website" tabindex="-1" autocomplete="off" />
+          </label>
+        </div>
+
         <label v-if="mode === 'register'" class="block text-sm font-medium text-content">
           Full name
           <input

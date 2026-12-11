@@ -120,6 +120,15 @@ export const magicLinkRateLimits = sqliteTable(
     }
 );
 
+export const rateLimits = sqliteTable(
+    'rate_limits',
+    {
+        key: text('key').primaryKey(),
+        windowStartedAt: integer('window_started_at', { mode: 'timestamp' }).notNull(),
+        count: integer('count').notNull().default(0),
+    }
+);
+
 export const inviteCodes = sqliteTable(
     'invite_codes',
     {
