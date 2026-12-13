@@ -1,8 +1,7 @@
 # TODO
 
 # MD editor
-- capture pasted links and convert to md format
-- allow add/change photo on edit
+
 - support drag-and-drop image uploads
 - support pasting rich text and converting to markdown
 - pros/cons of supporting pdf attachments?

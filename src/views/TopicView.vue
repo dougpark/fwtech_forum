@@ -343,7 +343,7 @@ onMounted(loadTopic);
                 class="mt-1 w-full rounded-xl border border-theme-border bg-surface px-3 py-2 text-base text-content focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
               />
             </label>
-            <PostComposer v-model="editBody" :allow-image="false" :rows="5" />
+            <PostComposer v-model="editBody" :rows="5" />
             <div class="flex justify-end gap-2">
               <button
                 type="button"

@@ -134,10 +134,71 @@ function insertList() {
   wrapSelection(prefix, '', 'list item');
 }
 
+function extractClipboardImage(clipboard: DataTransfer): File | null {
+  for (const file of Array.from(clipboard.files)) {
+    if (file.type.startsWith('image/')) return file;
+  }
+  for (const item of Array.from(clipboard.items)) {
+    if (item.kind === 'file' && item.type.startsWith('image/')) {
+      const file = item.getAsFile();
+      if (file) return file;
+    }
+  }
+  return null;
+}
+
+function insertAtCursor(snippet: string) {
+  const el = textareaRef.value;
+  const current = props.modelValue;
+  const start = el ? el.selectionStart : current.length;
+  const end = el ? el.selectionEnd : current.length;
+  const needsLeadingBreak = start > 0 && current[start - 1] !== '\n';
+  const needsTrailingBreak = end < current.length && current[end] !== '\n';
+  const inserted = `${needsLeadingBreak ? '\n' : ''}${snippet}${needsTrailingBreak ? '\n' : '\n'}`;
+  const next = `${current.slice(0, start)}${inserted}${current.slice(end)}`;
+  emit('update:modelValue', next);
+  if (el) {
+    requestAnimationFrame(() => {
+      const pos = start + inserted.length;
+      el.focus();
+      el.setSelectionRange(pos, pos);
+    });
+  }
+}
+
+async function uploadAndInsertImage(file: File) {
+  isUploading.value = true;
+  uploadError.value = '';
+  try {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await fetch('/api/media/upload', { method: 'POST', body: formData });
+    const data = await response.json() as { error?: string; key?: string; url?: string };
+    if (!response.ok || !data.key) throw new Error(data.error ?? 'Unable to upload image.');
+    const url = data.url || `/api/media/${data.key}`;
+    const rawAlt = file.name ? file.name.replace(/\.[^.]+$/, '').replace(/[[\]]/g, '').trim() : '';
+    const alt = rawAlt && rawAlt.toLowerCase() !== 'image' ? rawAlt : 'Photo';
+    insertAtCursor(`![${alt}](${url})`);
+  } catch (err) {
+    uploadError.value = err instanceof Error ? err.message : 'Unable to upload image.';
+  } finally {
+    isUploading.value = false;
+  }
+}
+
 function handlePaste(event: ClipboardEvent) {
   const el = textareaRef.value;
   const clipboard = event.clipboardData;
   if (!el || !clipboard) return;
+
+  if (props.allowImage) {
+    const imageFile = extractClipboardImage(clipboard);
+    if (imageFile) {
+      event.preventDefault();
+      void uploadAndInsertImage(imageFile);
+      return;
+    }
+  }
 
   const start = el.selectionStart;
   const end = el.selectionEnd;
@@ -161,23 +222,10 @@ function handlePaste(event: ClipboardEvent) {
 
 async function handleFileSelect(event: Event) {
   const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
+  const files = Array.from(input.files ?? []);
   input.value = '';
-  if (!file) return;
-
-  isUploading.value = true;
-  uploadError.value = '';
-  try {
-    const formData = new FormData();
-    formData.append('file', file);
-    const response = await fetch('/api/media/upload', { method: 'POST', body: formData });
-    const data = await response.json() as { error?: string; key?: string };
-    if (!response.ok || !data.key) throw new Error(data.error ?? 'Unable to upload image.');
-    emit('update:imageKey', data.key);
-  } catch (err) {
-    uploadError.value = err instanceof Error ? err.message : 'Unable to upload image.';
-  } finally {
-    isUploading.value = false;
+  for (const file of files) {
+    await uploadAndInsertImage(file);
   }
 }
 </script>
@@ -216,7 +264,7 @@ async function handleFileSelect(event: Event) {
           <ImagePlus class="h-3.5 w-3.5" />
           {{ isUploading ? 'Uploading...' : 'Add photo' }}
         </button>
-        <input ref="fileInputRef" type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden" @change="handleFileSelect" />
+        <input ref="fileInputRef" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif" class="hidden" @change="handleFileSelect" />
       </template>
 
       <button
