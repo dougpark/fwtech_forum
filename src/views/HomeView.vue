@@ -2,8 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { ArrowRight, LifeBuoy, Megaphone, MessageSquare, Pin } from 'lucide-vue-next';
 import { useSiteSettings } from '../composables/useSiteSettings';
-import { createMarkdownRenderer } from '../lib/markdown';
-import { sanitizeHtml } from '../lib/sanitize';
+import MarkdownPreview from '../components/common/MarkdownPreview.vue';
 
 interface ActiveNotice {
   id: number;
@@ -17,11 +16,6 @@ interface ActiveNotice {
 const { siteName } = useSiteSettings();
 const notices = ref<ActiveNotice[]>([]);
 const isLoadingNotices = ref(true);
-const md = createMarkdownRenderer();
-
-function renderMarkdown(source: string): string {
-  return sanitizeHtml(md.render(source));
-}
 
 function formatDate(value: string | null): string {
   if (!value) return '';
@@ -127,10 +121,7 @@ onMounted(async () => {
             </span>
             <h4 class="text-lg font-semibold text-content">{{ notice.title }}</h4>
           </div>
-          <div
-            class="markdown-body mt-2 text-base text-content-muted"
-            v-html="renderMarkdown(notice.bodyMarkdown)"
-          />
+          <MarkdownPreview class="mt-2 text-base text-content-muted" :source="notice.bodyMarkdown" />
           <p class="mt-2 text-xs text-content-muted">
             Posted by {{ notice.authorName }}<span v-if="notice.createdAt"> · {{ formatDate(notice.createdAt) }}</span>
           </p>

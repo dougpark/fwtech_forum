@@ -3,10 +3,9 @@ import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ArrowLeft, EyeOff, Lock, Pencil, Pin, Send, ThumbsUp, Trash2, Unlock } from 'lucide-vue-next';
 import PostComposer from '../components/forum/PostComposer.vue';
+import MarkdownPreview from '../components/common/MarkdownPreview.vue';
 import { categoryBadgeClass, formatRelativeTime } from '../components/forum/categoryIcons';
-import { createMarkdownRenderer } from '../lib/markdown';
 import { formatMentionsForMarkdown } from '../lib/mentions';
-import { sanitizeHtml } from '../lib/sanitize';
 
 interface TopicDetail {
   id: number;
@@ -51,7 +50,6 @@ interface CategoryOption {
 
 const route = useRoute();
 const router = useRouter();
-const md = createMarkdownRenderer();
 
 const topic = ref<TopicDetail | null>(null);
 const posts = ref<PostItem[]>([]);
@@ -71,8 +69,8 @@ const editTitle = ref('');
 const editBody = ref('');
 const isSavingEdit = ref(false);
 
-function renderMarkdown(source: string): string {
-  return sanitizeHtml(md.render(formatMentionsForMarkdown(source)));
+function formatPostSource(source: string): string {
+  return formatMentionsForMarkdown(source);
 }
 
 function wasEdited(post: PostItem): boolean {
@@ -366,10 +364,7 @@ onMounted(loadTopic);
 
           <!-- Post Content -->
           <template v-else>
-            <div
-              class="markdown-body mt-4 text-base text-content"
-              v-html="renderMarkdown(post.bodyMarkdown)"
-            />
+            <MarkdownPreview class="mt-4 text-base text-content" :source="formatPostSource(post.bodyMarkdown)" />
             <div v-if="post.imageUrl" class="mt-4">
               <a :href="post.imageUrl" target="_blank" rel="noopener noreferrer" class="inline-block">
                 <img

@@ -16,6 +16,7 @@ export function makeExcerpt(markdown: string, maxLength = 150): string {
     const plain = stripMentionTokens(markdown)
         .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
         .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/^\s*[-*+]\s+/gm, '• ')
         .replace(/[`*_~>#]/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();

@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { AtSign, Bold, ImagePlus, Italic, Link2, List, X } from 'lucide-vue-next';
+import { computed, ref } from 'vue';
+import { AtSign, Bold, Eye, ImagePlus, Italic, Link2, List, Pencil, X } from 'lucide-vue-next';
+import MarkdownPreview from '../common/MarkdownPreview.vue';
+import { formatMentionsForMarkdown } from '../../lib/mentions';
+import { convertPastedLinkToMarkdown } from '../../lib/paste-link';
 
 interface MentionCandidate {
   id: number;
@@ -29,6 +32,9 @@ const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const isUploading = ref(false);
 const uploadError = ref('');
+const isPreview = ref(false);
+
+const previewSource = computed(() => formatMentionsForMarkdown(props.modelValue));
 
 // @mention autocomplete state
 const mentionOpen = ref(false);
@@ -128,6 +134,31 @@ function insertList() {
   wrapSelection(prefix, '', 'list item');
 }
 
+function handlePaste(event: ClipboardEvent) {
+  const el = textareaRef.value;
+  const clipboard = event.clipboardData;
+  if (!el || !clipboard) return;
+
+  const start = el.selectionStart;
+  const end = el.selectionEnd;
+  const converted = convertPastedLinkToMarkdown({
+    plainText: clipboard.getData('text/plain'),
+    html: clipboard.getData('text/html'),
+    selectedText: props.modelValue.slice(start, end),
+    textBeforeCursor: props.modelValue.slice(0, start),
+  });
+  if (!converted) return;
+
+  event.preventDefault();
+  const next = `${props.modelValue.slice(0, start)}${converted}${props.modelValue.slice(end)}`;
+  emit('update:modelValue', next);
+  requestAnimationFrame(() => {
+    const pos = start + converted.length;
+    el.focus();
+    el.setSelectionRange(pos, pos);
+  });
+}
+
 async function handleFileSelect(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -187,9 +218,24 @@ async function handleFileSelect(event: Event) {
         </button>
         <input ref="fileInputRef" type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden" @change="handleFileSelect" />
       </template>
+
+      <button
+        type="button"
+        class="ml-auto inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors"
+        :class="isPreview ? 'bg-accent text-on-accent' : 'text-content-muted hover:bg-surface hover:text-content'"
+        @click="isPreview = !isPreview"
+      >
+        <component :is="isPreview ? Pencil : Eye" class="h-3.5 w-3.5" />
+        {{ isPreview ? 'Edit' : 'Preview' }}
+      </button>
     </div>
 
-    <div class="relative -mt-2">
+    <div v-if="isPreview" class="-mt-2 min-h-32 rounded-b-xl border border-theme-border bg-surface px-4 py-3">
+      <MarkdownPreview v-if="modelValue.trim()" :source="previewSource" />
+      <p v-else class="text-sm text-content-muted">Nothing to preview yet.</p>
+    </div>
+
+    <div v-else class="relative -mt-2">
       <textarea
         ref="textareaRef"
         :value="modelValue"
@@ -197,6 +243,7 @@ async function handleFileSelect(event: Event) {
         :placeholder="placeholder"
         class="w-full rounded-b-xl border border-theme-border bg-surface px-4 py-3 text-base text-content focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
         @input="handleInput"
+        @paste="handlePaste"
         @keydown.escape="mentionOpen = false"
       />
 

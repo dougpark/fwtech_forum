@@ -18,8 +18,8 @@ import {
 import { listUserNotifications } from './notifications';
 
 describe('forum core', () => {
-    test('makeExcerpt strips markdown syntax cleanly', () => {
-        expect(makeExcerpt('**Hello** [world](https://example.com) ![img](a.png)\n- item')).toBe('Hello world - item');
+    test('makeExcerpt strips markdown syntax and formats list items with bullets', () => {
+        expect(makeExcerpt('**Hello** [world](https://example.com) ![img](a.png)\n- item')).toBe('Hello world • item');
     });
 
     test('migration seeds the 4 curated categories and tracks topic counts', async () => {
