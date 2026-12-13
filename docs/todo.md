@@ -6,10 +6,6 @@
 - support pasting rich text and converting to markdown
 - pros/cons of supporting pdf attachments?
 
-# Post View
-- add lightbox to images in post view
-- allow zooming on images in post view
-
 
 # Admin
 - Manage users

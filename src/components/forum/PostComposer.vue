@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { AtSign, Bold, Eye, ImagePlus, Italic, Link2, List, Pencil, X } from 'lucide-vue-next';
+import { AtSign, Bold, Eye, FileText, ImagePlus, Italic, Link2, List, Pencil, X } from 'lucide-vue-next';
 import MarkdownPreview from '../common/MarkdownPreview.vue';
 import { formatMentionsForMarkdown } from '../../lib/mentions';
 import { convertPastedLinkToMarkdown } from '../../lib/paste-link';
@@ -16,11 +16,13 @@ const props = withDefaults(defineProps<{
   placeholder?: string;
   rows?: number;
   allowImage?: boolean;
+  allowPdf?: boolean;
 }>(), {
   imageKey: null,
   placeholder: 'Write your message here...',
   rows: 5,
   allowImage: true,
+  allowPdf: false,
 });
 
 const emit = defineEmits<{
@@ -30,7 +32,9 @@ const emit = defineEmits<{
 
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
+const pdfInputRef = ref<HTMLInputElement | null>(null);
 const isUploading = ref(false);
+const isUploadingPdf = ref(false);
 const uploadError = ref('');
 const isPreview = ref(false);
 
@@ -228,6 +232,29 @@ async function handleFileSelect(event: Event) {
     await uploadAndInsertImage(file);
   }
 }
+
+async function handlePdfSelect(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+
+  isUploadingPdf.value = true;
+  uploadError.value = '';
+  try {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await fetch('/api/media/upload-pdf', { method: 'POST', body: formData });
+    const data = await response.json() as { error?: string; url?: string; filename?: string };
+    if (!response.ok || !data.url) throw new Error(data.error ?? 'Unable to upload PDF.');
+    const label = (data.filename || file.name || 'Lecture Notes.pdf').replace(/[[\]]/g, '');
+    insertAtCursor(`\n::: document\n[${label}](${data.url})\n:::\n`);
+  } catch (err) {
+    uploadError.value = err instanceof Error ? err.message : 'Unable to upload PDF.';
+  } finally {
+    isUploadingPdf.value = false;
+  }
+}
 </script>
 
 <template>
@@ -265,6 +292,19 @@ async function handleFileSelect(event: Event) {
           {{ isUploading ? 'Uploading...' : 'Add photo' }}
         </button>
         <input ref="fileInputRef" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif" class="hidden" @change="handleFileSelect" />
+      </template>
+
+      <template v-if="allowPdf">
+        <button
+          type="button"
+          :disabled="isUploadingPdf"
+          class="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium text-accent hover:bg-surface disabled:opacity-60"
+          @click="pdfInputRef?.click()"
+        >
+          <FileText class="h-3.5 w-3.5" />
+          {{ isUploadingPdf ? 'Uploading PDF...' : 'Add PDF' }}
+        </button>
+        <input ref="pdfInputRef" type="file" accept="application/pdf,.pdf" class="hidden" @change="handlePdfSelect" />
       </template>
 
       <button

@@ -38,6 +38,12 @@ describe('admin route guards', () => {
         expect(allowed(await statusFor('/api/forum/search?q=test', 'member'))).toBe(true);
         expect(await statusFor('/api/notifications', 'guest')).toBe(403);
         expect(allowed(await statusFor('/api/notifications', 'member'))).toBe(true);
+        // PDF upload is staff-only (Editor/Admin/Owner).
+        const pdfInit: RequestInit = { method: 'POST', headers: { Origin: 'http://localhost' } };
+        expect(await statusFor('/api/media/upload-pdf', 'guest', pdfInit)).toBe(403);
+        expect(await statusFor('/api/media/upload-pdf', 'member', pdfInit)).toBe(403);
+        expect(allowed(await statusFor('/api/media/upload-pdf', 'editor', pdfInit))).toBe(true);
+        expect(allowed(await statusFor('/api/media/upload-pdf', 'admin', pdfInit))).toBe(true);
     });
 
     test('editors reach staff pages but not admin-only pages', async () => {

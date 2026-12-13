@@ -52,6 +52,7 @@ const searchMembers = ref<SearchMemberItem[]>([]);
 const searchInput = ref('');
 const activeSearchQuery = ref('');
 const forumWelcome = ref('Independent community forum for lifelong learners in Fort Worth.');
+const isStaff = ref(false);
 
 const activeCategorySlug = ref<string>('');
 const activeTab = ref<'latest' | 'top' | 'unread' | 'categories'>('latest');
@@ -93,12 +94,17 @@ async function loadCategories() {
 
 async function loadWelcome() {
   try {
-    const response = await fetch('/api/settings');
-    if (!response.ok) return;
-    const data = await response.json() as { forumWelcome?: string };
-    if (data.forumWelcome) forumWelcome.value = data.forumWelcome;
+    const [settingsResp, meResp] = await Promise.all([fetch('/api/settings'), fetch('/api/auth/me')]);
+    if (settingsResp.ok) {
+      const data = await settingsResp.json() as { forumWelcome?: string };
+      if (data.forumWelcome) forumWelcome.value = data.forumWelcome;
+    }
+    if (meResp.ok) {
+      const me = await meResp.json() as { user?: { isOwner?: boolean; isAdmin?: boolean; isEditor?: boolean } };
+      isStaff.value = Boolean(me.user?.isOwner || me.user?.isAdmin || me.user?.isEditor);
+    }
   } catch {
-    // Keep default blurb
+    // Keep defaults
   }
 }
 
@@ -571,6 +577,7 @@ onMounted(async () => {
           <PostComposer
             v-model="newBody"
             v-model:image-key="newImageKey"
+            :allow-pdf="isStaff"
             placeholder="Share your question, notes, or tips..."
             :rows="6"
           />

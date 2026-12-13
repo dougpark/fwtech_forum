@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, defineAsyncComponent, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { sanitizeHtml } from '../../lib/sanitize';
 import { createMarkdownRenderer } from '../../lib/markdown';
 import ImageLightbox, { type LightboxImage } from './ImageLightbox.vue';
 import 'github-markdown-css/github-markdown.css';
+
+// Lazy-loaded so pdfjs-dist is never downloaded until a member clicks a PDF.
+const PdfPreviewModal = defineAsyncComponent(() => import('./PdfPreviewModal.vue'));
 
 const props = defineProps<{ source: string }>();
 
@@ -20,8 +23,12 @@ const lightboxOpen = ref(false);
 const lightboxImages = ref<LightboxImage[]>([]);
 const lightboxIndex = ref(0);
 
+const pdfOpen = ref(false);
+const pdfUrl = ref('');
+const pdfTitle = ref('');
+
 // Same-origin links to app routes use the router instead of a full page load;
-// clicking an image opens the gallery lightbox for all images in this post.
+// clicking an image opens the gallery lightbox; clicking a PDF opens the lazy PDF preview.
 function onContentClick(event: MouseEvent): void {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 
@@ -47,6 +54,15 @@ function onContentClick(event: MouseEvent): void {
     if (!anchor || (anchor.target && anchor.target !== '_self') || anchor.hasAttribute('download')) return;
     const url = new URL(anchor.href, window.location.href);
     if (url.origin !== window.location.origin) return;
+
+    if (url.pathname.startsWith('/api/media/') && url.pathname.toLowerCase().endsWith('.pdf') && url.searchParams.get('download') !== '1') {
+        event.preventDefault();
+        pdfUrl.value = `${url.pathname}${url.search}`;
+        pdfTitle.value = anchor.textContent?.trim() || 'Document.pdf';
+        pdfOpen.value = true;
+        return;
+    }
+
     const location = `${url.pathname}${url.search}${url.hash}`;
     if (!router.resolve(location).matched.length) return;
     event.preventDefault();
@@ -57,6 +73,7 @@ function onContentClick(event: MouseEvent): void {
 <template>
   <article ref="articleRef" class="markdown-body" v-html="rendered" @click="onContentClick" />
   <ImageLightbox :open="lightboxOpen" :images="lightboxImages" :initial-index="lightboxIndex" @close="lightboxOpen = false" />
+  <PdfPreviewModal v-if="pdfOpen" :open="pdfOpen" :url="pdfUrl" :title="pdfTitle" @close="pdfOpen = false" />
 </template>
 
 <style scoped>
