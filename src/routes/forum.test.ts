@@ -1,17 +1,20 @@
 import { describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
-import { topics, users } from '../db/schema';
+import { posts, topics, users } from '../db/schema';
 import { extractMentionedUserIds, formatMentionsForMarkdown } from '../lib/mentions';
 import { createTestDb } from '../test/db';
 import {
     createForumReply,
     createForumTopic,
+    extractMediaKeysFromPost,
     getForumTopic,
     getMemberProfile,
     listForumCategories,
     listForumTopics,
     makeExcerpt,
+    permanentlyDeleteForumPost,
     processPostMentionsAndNotifications,
+    restoreForumPost,
     searchForum,
     togglePostLike,
 } from './forum';
@@ -206,5 +209,54 @@ describe('forum core', () => {
             'Category Pinned Old Topic',
             'Newest Regular Topic',
         ]);
+    });
+
+    test('staff can restore a hidden reply and permanently delete a reply with R2 cleanup', async () => {
+        const { db } = createTestDb();
+        const [member] = await db.insert(users)
+            .values({ email: 'cleanup-test@example.com', fullName: 'Jane Smith', displayName: 'Jane Smith', isMember: true })
+            .returning();
+        const { categories } = await listForumCategories(db);
+        const { topic } = await createForumTopic(db, member!.id, {
+            categoryId: categories[0]!.id,
+            title: 'Cleanup test topic',
+            bodyMarkdown: 'Shared image: ![Shared](/api/media/forum/1/shared.png)',
+        });
+
+        const reply = await createForumReply(db, topic.id, member!.id, {
+            bodyMarkdown: 'Unique ![Pic](/api/media/forum/1/unique.jpg) and [Notes](/api/media/forum/docs/1/slides.pdf) and ![Shared](/api/media/forum/1/shared.png)',
+            imageKey: 'forum/1/legacy.png',
+        });
+
+        expect(extractMediaKeysFromPost(reply).sort()).toEqual([
+            'forum/1/legacy.png',
+            'forum/1/shared.png',
+            'forum/1/unique.jpg',
+            'forum/docs/1/slides.pdf',
+        ]);
+
+        // Hide reply, then restore it -> replyCount comes back to 1.
+        await db.update(posts).set({ isHidden: true }).where(eq(posts.id, reply.id));
+        await db.update(topics).set({ replyCount: 0 }).where(eq(topics.id, topic.id));
+        const restored = await restoreForumPost(db, reply.id);
+        expect(restored).not.toBeNull();
+        const afterRestore = await getForumTopic(db, topic.id, { id: member!.id, canModerate: false });
+        expect(afterRestore!.topic.replyCount).toBe(1);
+        expect(afterRestore!.posts).toHaveLength(2);
+
+        // Permanently delete reply -> deletes only unreferenced R2 keys, keeps shared.png.
+        const deletedFromR2: string[] = [];
+        const fakeBucket = { delete: async (key: string | string[]) => { deletedFromR2.push(...(Array.isArray(key) ? key : [key])); } };
+        const result = await permanentlyDeleteForumPost(db, reply.id, fakeBucket);
+        expect(result!.topicDeleted).toBe(false);
+        expect(deletedFromR2.sort()).toEqual([
+            'forum/1/legacy.png',
+            'forum/1/unique.jpg',
+            'forum/docs/1/slides.pdf',
+        ]);
+
+        const afterPermDelete = await getForumTopic(db, topic.id, { id: member!.id, canModerate: true });
+        expect(afterPermDelete!.topic.replyCount).toBe(0);
+        expect(afterPermDelete!.posts).toHaveLength(1);
     });
 });

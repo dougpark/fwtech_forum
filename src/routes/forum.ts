@@ -887,11 +887,136 @@ forumRoutes.put('/forum/posts/:id', ...memberOnly, async (c) => {
     return c.json({ id: postId, bodyMarkdown, updatedAt: now });
 });
 
+export function extractMediaKeysFromPost(post: { imageKey?: string | null; bodyMarkdown: string }): string[] {
+    const keys = new Set<string>();
+    if (post.imageKey && isValidImageKey(post.imageKey)) keys.add(post.imageKey);
+
+    const mediaRe = /\/api\/media\/(forum\/[^\s)"'<>?#]+)/g;
+    let match: RegExpExecArray | null;
+    while ((match = mediaRe.exec(post.bodyMarkdown)) !== null) {
+        let key = match[1]!;
+        try {
+            key = decodeURIComponent(key);
+        } catch {
+            // Keep raw segment if it contains a literal '%'
+        }
+        if (isValidImageKey(key)) keys.add(key);
+    }
+    return [...keys];
+}
+
+async function syncTopicCounts(db: DB, topicId: number) {
+    const [replyCountRow, likeCountRow] = await Promise.all([
+        db.select({ count: sql<number>`count(*)` })
+            .from(posts)
+            .where(and(eq(posts.topicId, topicId), eq(posts.isOpeningPost, false), eq(posts.isHidden, false)))
+            .get(),
+        db.select({ count: sql<number>`count(*)` })
+            .from(postLikes)
+            .innerJoin(posts, eq(postLikes.postId, posts.id))
+            .where(and(eq(posts.topicId, topicId), eq(posts.isHidden, false)))
+            .get(),
+    ]);
+    await db.update(topics).set({
+        replyCount: Number(replyCountRow?.count ?? 0),
+        likeCount: Number(likeCountRow?.count ?? 0),
+    }).where(eq(topics.id, topicId));
+}
+
+async function deleteUnreferencedMediaKeys(
+    db: DB,
+    candidateKeys: string[],
+    bucket?: Pick<R2Bucket, 'delete'> | null,
+): Promise<string[]> {
+    if (!candidateKeys.length) return [];
+    const deleted: string[] = [];
+    for (const key of candidateKeys) {
+        // Use instr() instead of LIKE: Cloudflare D1 rejects LIKE patterns longer than ~50 bytes.
+        const mediaPath = `/api/media/${key}`;
+        const stillUsed = await db.select({ id: posts.id })
+            .from(posts)
+            .where(or(eq(posts.imageKey, key), sql`instr(${posts.bodyMarkdown}, ${mediaPath}) > 0`))
+            .limit(1)
+            .get();
+        if (stillUsed) continue;
+        if (bucket) {
+            try {
+                await bucket.delete(key);
+            } catch (err) {
+                console.error('[r2-cleanup] failed to delete key', key, err);
+                continue;
+            }
+        }
+        deleted.push(key);
+    }
+    return deleted;
+}
+
+export async function restoreForumPost(db: DB, postId: number) {
+    const post = await db.select().from(posts).where(eq(posts.id, postId)).get();
+    if (!post || !post.isHidden) return null;
+
+    await db.update(posts).set({ isHidden: false, updatedAt: new Date() }).where(eq(posts.id, postId));
+    if (post.isOpeningPost) {
+        await db.update(topics).set({ isHidden: false }).where(eq(topics.id, post.topicId));
+    }
+    await syncTopicCounts(db, post.topicId);
+    return post;
+}
+
+export async function permanentlyDeleteForumPost(
+    db: DB,
+    postId: number,
+    bucket?: Pick<R2Bucket, 'delete'> | null,
+) {
+    const post = await db.select().from(posts).where(eq(posts.id, postId)).get();
+    if (!post) return null;
+
+    if (post.isOpeningPost) {
+        const allPosts = await db.select({ imageKey: posts.imageKey, bodyMarkdown: posts.bodyMarkdown })
+            .from(posts).where(eq(posts.topicId, post.topicId)).all();
+        const keys = [...new Set(allPosts.flatMap((p) => extractMediaKeysFromPost(p)))];
+        await db.delete(topics).where(eq(topics.id, post.topicId));
+        const deletedMediaKeys = await deleteUnreferencedMediaKeys(db, keys, bucket);
+        return { post, topicDeleted: true, deletedMediaKeys };
+    }
+
+    const keys = extractMediaKeysFromPost(post);
+    await db.delete(posts).where(eq(posts.id, postId));
+    await syncTopicCounts(db, post.topicId);
+    const deletedMediaKeys = await deleteUnreferencedMediaKeys(db, keys, bucket);
+    return { post, topicDeleted: false, deletedMediaKeys };
+}
+
 forumRoutes.delete('/forum/posts/:id', ...memberOnly, async (c) => {
     const db = getDb(c);
     const user = c.get('user');
     const postId = parseId(c.req.param('id'));
     if (!postId) return c.json({ error: 'Invalid post ID.' }, 400);
+
+    const permanent = c.req.query('permanent') === '1';
+    if (permanent) {
+        if (!isEditor(user)) return c.json({ error: 'Forbidden' }, 403);
+        const result = await permanentlyDeleteForumPost(db, postId, c.env.BUCKET);
+        if (!result) return c.json({ error: 'Post not found.' }, 404);
+        await logActivity(db, {
+            category: 'forum',
+            action: 'moderate_delete_post_permanent',
+            actorUserId: user.id,
+            targetUserId: result.post.userId,
+            details: {
+                postId,
+                topicId: result.post.topicId,
+                topicDeleted: result.topicDeleted,
+                deletedMediaCount: result.deletedMediaKeys.length,
+            },
+        });
+        return c.json({
+            deleted: true,
+            topicDeleted: result.topicDeleted,
+            deletedMediaCount: result.deletedMediaKeys.length,
+        });
+    }
 
     const post = await db.select().from(posts).where(eq(posts.id, postId)).get();
     if (!post || post.isHidden) return c.json({ error: 'Post not found.' }, 404);
@@ -900,11 +1025,8 @@ forumRoutes.delete('/forum/posts/:id', ...memberOnly, async (c) => {
     await db.update(posts).set({ isHidden: true, updatedAt: new Date() }).where(eq(posts.id, postId));
     if (post.isOpeningPost) {
         await db.update(topics).set({ isHidden: true }).where(eq(topics.id, post.topicId));
-    } else {
-        await db.update(topics)
-            .set({ replyCount: sql`max(0, ${topics.replyCount} - 1)` })
-            .where(eq(topics.id, post.topicId));
     }
+    await syncTopicCounts(db, post.topicId);
 
     if (post.userId !== user.id) {
         await logActivity(db, {
@@ -917,6 +1039,28 @@ forumRoutes.delete('/forum/posts/:id', ...memberOnly, async (c) => {
     }
 
     return c.json({ hidden: true, topicHidden: Boolean(post.isOpeningPost) });
+});
+
+forumRoutes.post('/forum/posts/:id/restore', ...memberOnly, async (c) => {
+    const db = getDb(c);
+    const user = c.get('user');
+    if (!isEditor(user)) return c.json({ error: 'Forbidden' }, 403);
+
+    const postId = parseId(c.req.param('id'));
+    if (!postId) return c.json({ error: 'Invalid post ID.' }, 400);
+
+    const restored = await restoreForumPost(db, postId);
+    if (!restored) return c.json({ error: 'Hidden post not found.' }, 404);
+
+    await logActivity(db, {
+        category: 'forum',
+        action: 'moderate_restore_post',
+        actorUserId: user.id,
+        targetUserId: restored.userId,
+        details: { postId, topicId: restored.topicId, isOpeningPost: restored.isOpeningPost },
+    });
+
+    return c.json({ restored: true, topicRestored: Boolean(restored.isOpeningPost) });
 });
 
 forumRoutes.post('/forum/posts/:id/like', ...memberOnly, async (c) => {

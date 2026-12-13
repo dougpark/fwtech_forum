@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ArrowLeft, EyeOff, Lock, Pencil, Pin, Send, ThumbsUp, Trash2, Unlock } from 'lucide-vue-next';
+import { ArrowLeft, EyeOff, Lock, Pencil, Pin, RotateCcw, Send, ThumbsUp, Trash2, Unlock } from 'lucide-vue-next';
 import PostComposer from '../components/forum/PostComposer.vue';
 import MarkdownPreview from '../components/common/MarkdownPreview.vue';
 import ImageLightbox, { type LightboxImage } from '../components/common/ImageLightbox.vue';
@@ -176,7 +176,7 @@ async function saveEdit(post: PostItem) {
 async function hidePost(post: PostItem) {
   const promptText = post.isOpeningPost
     ? 'Hide this entire discussion? Members will no longer see it.'
-    : 'Remove this reply?';
+    : (topic.value?.canModerate ? 'Hide this reply from members? You can restore or permanently delete it afterward.' : 'Remove this reply?');
   if (!confirm(promptText)) return;
   const response = await fetch(`/api/forum/posts/${post.id}`, { method: 'DELETE' });
   const data = await response.json() as { error?: string; topicHidden?: boolean };
@@ -184,12 +184,53 @@ async function hidePost(post: PostItem) {
     error.value = data.error ?? 'Unable to remove post.';
     return;
   }
-  if (data.topicHidden) {
+  if (data.topicHidden && !topic.value?.canModerate) {
+    await router.replace('/forum');
+    return;
+  }
+  if (topic.value?.canModerate) {
+    post.isHidden = true;
+    if (data.topicHidden) topic.value.isHidden = true;
+    else topic.value.replyCount = Math.max(0, topic.value.replyCount - 1);
+  } else {
+    posts.value = posts.value.filter((p) => p.id !== post.id);
+    if (topic.value) topic.value.replyCount = Math.max(0, topic.value.replyCount - 1);
+  }
+}
+
+async function restorePost(post: PostItem) {
+  const response = await fetch(`/api/forum/posts/${post.id}/restore`, { method: 'POST' });
+  const data = await response.json() as { error?: string; topicRestored?: boolean };
+  if (!response.ok) {
+    error.value = data.error ?? 'Unable to restore post.';
+    return;
+  }
+  post.isHidden = false;
+  if (topic.value) {
+    if (data.topicRestored) topic.value.isHidden = false;
+    else topic.value.replyCount += 1;
+  }
+}
+
+async function permanentlyDeletePost(post: PostItem) {
+  const promptText = post.isOpeningPost
+    ? 'Permanently delete this entire discussion, all its replies, and all attached photos/PDFs? This cannot be undone.'
+    : 'Permanently delete this reply and remove its attached photos/PDFs from storage? This cannot be undone.';
+  if (!confirm(promptText)) return;
+  const response = await fetch(`/api/forum/posts/${post.id}?permanent=1`, { method: 'DELETE' });
+  const data = await response.json() as { error?: string; topicDeleted?: boolean };
+  if (!response.ok) {
+    error.value = data.error ?? 'Unable to permanently delete post.';
+    return;
+  }
+  if (data.topicDeleted) {
     await router.replace('/forum');
     return;
   }
   posts.value = posts.value.filter((p) => p.id !== post.id);
-  if (topic.value) topic.value.replyCount = Math.max(0, topic.value.replyCount - 1);
+  if (topic.value && !post.isHidden) {
+    topic.value.replyCount = Math.max(0, topic.value.replyCount - 1);
+  }
 }
 
 async function moderate(updates: { isPinned?: boolean; isPinnedGlobal?: boolean; isLocked?: boolean; isHidden?: boolean; categoryId?: number }) {
@@ -319,7 +360,7 @@ onMounted(loadTopic);
               <span v-if="post.isHidden" class="ml-2 rounded-full bg-danger-subtle px-2 py-0.5 text-xs text-danger">Hidden</span>
             </div>
 
-            <div v-if="post.canEdit && editingPostId !== post.id" class="flex items-center gap-1">
+            <div v-if="post.canEdit && editingPostId !== post.id" class="flex flex-wrap items-center gap-1">
               <button
                 type="button"
                 class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-content-muted hover:bg-app-bg hover:text-content"
@@ -334,9 +375,27 @@ onMounted(loadTopic);
                 class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-danger hover:bg-danger-subtle"
                 @click="hidePost(post)"
               >
-                <Trash2 class="h-3.5 w-3.5" />
-                Delete
+                <component :is="topic.canModerate ? EyeOff : Trash2" class="h-3.5 w-3.5" />
+                {{ topic.canModerate ? 'Hide' : 'Delete' }}
               </button>
+              <template v-else-if="topic.canModerate">
+                <button
+                  type="button"
+                  class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-accent hover:bg-accent/10"
+                  @click="restorePost(post)"
+                >
+                  <RotateCcw class="h-3.5 w-3.5" />
+                  Restore
+                </button>
+                <button
+                  type="button"
+                  class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-danger hover:bg-danger-subtle"
+                  @click="permanentlyDeletePost(post)"
+                >
+                  <Trash2 class="h-3.5 w-3.5" />
+                  Delete Permanently
+                </button>
+              </template>
             </div>
           </div>
 
