@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { sanitizeHtml } from '../../lib/sanitize';
 import { createMarkdownRenderer } from '../../lib/markdown';
+import ImageLightbox, { type LightboxImage } from './ImageLightbox.vue';
 import 'github-markdown-css/github-markdown.css';
 
 const props = defineProps<{ source: string }>();
@@ -13,12 +14,36 @@ const md = createMarkdownRenderer();
 
 const rendered = computed(() => sanitizeHtml(md.render(props.source ?? '')));
 const router = useRouter();
+const articleRef = ref<HTMLElement | null>(null);
+
+const lightboxOpen = ref(false);
+const lightboxImages = ref<LightboxImage[]>([]);
+const lightboxIndex = ref(0);
 
 // Same-origin links to app routes use the router instead of a full page load;
-// modifier-clicks (new tab, etc.) still work normally.
+// clicking an image opens the gallery lightbox for all images in this post.
 function onContentClick(event: MouseEvent): void {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const anchor = (event.target as HTMLElement).closest('a');
+
+    const target = event.target as HTMLElement;
+    const img = target.closest('img');
+    const anchor = target.closest('a');
+
+    if (img && !anchor && articleRef.value) {
+        const imgs = Array.from(articleRef.value.querySelectorAll('img')).filter((el) => Boolean(el.getAttribute('src')));
+        const index = imgs.indexOf(img);
+        if (index >= 0) {
+            event.preventDefault();
+            lightboxImages.value = imgs.map((el) => ({
+                src: el.currentSrc || el.src,
+                alt: el.alt || undefined,
+            }));
+            lightboxIndex.value = index;
+            lightboxOpen.value = true;
+            return;
+        }
+    }
+
     if (!anchor || (anchor.target && anchor.target !== '_self') || anchor.hasAttribute('download')) return;
     const url = new URL(anchor.href, window.location.href);
     if (url.origin !== window.location.origin) return;
@@ -30,7 +55,8 @@ function onContentClick(event: MouseEvent): void {
 </script>
 
 <template>
-  <article class="markdown-body" v-html="rendered" @click="onContentClick" />
+  <article ref="articleRef" class="markdown-body" v-html="rendered" @click="onContentClick" />
+  <ImageLightbox :open="lightboxOpen" :images="lightboxImages" :initial-index="lightboxIndex" @close="lightboxOpen = false" />
 </template>
 
 <style scoped>
@@ -54,6 +80,8 @@ function onContentClick(event: MouseEvent): void {
     height: auto;
     margin-left: auto;
     margin-right: auto;
+    border-radius: 0.75rem;
+    cursor: zoom-in;
 }
 
 .markdown-body :deep(.task-list-item) {

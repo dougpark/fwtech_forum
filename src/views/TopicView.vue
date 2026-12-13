@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ArrowLeft, EyeOff, Lock, Pencil, Pin, Send, ThumbsUp, Trash2, Unlock } from 'lucide-vue-next';
 import PostComposer from '../components/forum/PostComposer.vue';
 import MarkdownPreview from '../components/common/MarkdownPreview.vue';
+import ImageLightbox, { type LightboxImage } from '../components/common/ImageLightbox.vue';
 import { categoryBadgeClass, formatRelativeTime } from '../components/forum/categoryIcons';
 import { formatMentionsForMarkdown } from '../lib/mentions';
 
@@ -68,6 +69,15 @@ const editingPostId = ref<number | null>(null);
 const editTitle = ref('');
 const editBody = ref('');
 const isSavingEdit = ref(false);
+
+// Lightbox for legacy single-attachment imageUrl
+const attachmentLightboxOpen = ref(false);
+const attachmentLightboxImages = ref<LightboxImage[]>([]);
+
+function openAttachmentLightbox(url: string) {
+  attachmentLightboxImages.value = [{ src: url, alt: 'Attached photo' }];
+  attachmentLightboxOpen.value = true;
+}
 
 function formatPostSource(source: string): string {
   return formatMentionsForMarkdown(source);
@@ -366,13 +376,13 @@ onMounted(loadTopic);
           <template v-else>
             <MarkdownPreview class="mt-4 text-base text-content" :source="formatPostSource(post.bodyMarkdown)" />
             <div v-if="post.imageUrl" class="mt-4">
-              <a :href="post.imageUrl" target="_blank" rel="noopener noreferrer" class="inline-block">
+              <button type="button" class="inline-block cursor-zoom-in" @click="openAttachmentLightbox(post.imageUrl)">
                 <img
                   :src="post.imageUrl"
                   alt="Attached photo"
                   class="max-h-96 rounded-xl border border-theme-border object-contain"
                 />
-              </a>
+              </button>
             </div>
 
             <div class="mt-4 flex items-center gap-3 pt-2">
@@ -419,5 +429,12 @@ onMounted(loadTopic);
         This discussion is locked and no longer accepting new replies.
       </p>
     </template>
+
+    <ImageLightbox
+      :open="attachmentLightboxOpen"
+      :images="attachmentLightboxImages"
+      :initial-index="0"
+      @close="attachmentLightboxOpen = false"
+    />
   </section>
 </template>
