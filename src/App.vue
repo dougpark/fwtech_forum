@@ -261,7 +261,8 @@ watch(siteName, (value) => { document.title = value; }, { immediate: true });
             </button>
             <div
               v-if="isNotifMenuOpen"
-              class="absolute right-0 top-full z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-theme-border bg-surface p-2 shadow-lg"
+              class="fixed inset-x-4 z-30 rounded-2xl border border-theme-border bg-surface p-2 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80"
+              :class="envInfo ? 'top-24 sm:top-full' : 'top-16 sm:top-full'"
             >
               <div class="flex items-center justify-between px-3 py-2">
                 <span class="text-sm font-semibold text-content">Notifications</span>
