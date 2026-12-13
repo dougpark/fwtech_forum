@@ -1,9 +1,27 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import { Check, Palette, Plus, Save, Trash2 } from 'lucide-vue-next';
+import { computed, onMounted, ref } from 'vue';
+import { Bookmark, Check, Copy, Palette, Plus, Save, Trash2 } from 'lucide-vue-next';
+import { useSiteSettings } from '../composables/useSiteSettings';
 import { useTheme } from '../composables/useTheme';
 
+const { siteName } = useSiteSettings();
 const { theme, themeOptions, applyTheme } = useTheme();
+const copiedBookmarklet = ref(false);
+
+const bookmarkletHref = computed(() => {
+  const origin = window.location.origin;
+  return `javascript:(()=>{const u=location.href,t=document.title,q=(window.getSelection?String(window.getSelection()):'').trim().slice(0,1500);window.open('${origin}/forum?new=1&title='+encodeURIComponent(t)+'&url='+encodeURIComponent(u)+(q?'&quote='+encodeURIComponent(q):''),'_blank');})();`;
+});
+
+async function copyBookmarklet() {
+  try {
+    await navigator.clipboard.writeText(bookmarkletHref.value);
+    copiedBookmarklet.value = true;
+    setTimeout(() => { copiedBookmarklet.value = false; }, 3000);
+  } catch {
+    // Ignore clipboard restrictions
+  }
+}
 
 const email = ref('');
 const fullName = ref('');
@@ -203,6 +221,36 @@ onMounted(loadSettings);
             </span>
             <span class="flex-1">{{ option.label }}</span>
             <Check v-if="theme === option.name" class="h-4 w-4 text-accent" />
+          </button>
+        </div>
+      </div>
+
+      <!-- Browser Bookmarklet -->
+      <div class="space-y-3 rounded-3xl border border-theme-border bg-surface p-6 shadow-xs">
+        <div class="flex items-center gap-2">
+          <Bookmark class="h-4 w-4 text-accent" />
+          <h3 class="text-lg font-semibold text-content">Share Web Articles Bookmarklet</h3>
+        </div>
+        <p class="text-sm text-content-muted">
+          Drag this button to your browser’s Bookmarks Bar. When reading an article online, highlight any quote and click the bookmark to open a new forum topic with the title, link, and quote preloaded.
+        </p>
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <a
+            :href="bookmarkletHref"
+            class="inline-flex min-h-10 cursor-grab items-center gap-2 rounded-full border border-accent bg-accent/10 px-4 py-2 text-sm font-semibold text-accent hover:bg-accent/15 active:cursor-grabbing"
+            title="Drag this button to your Bookmarks Bar"
+            @click.prevent
+          >
+            <Bookmark class="h-4 w-4" />
+            Post to {{ siteName }}
+          </a>
+          <button
+            type="button"
+            class="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-theme-border px-4 py-2 text-sm font-medium text-content-muted hover:bg-app-bg hover:text-content"
+            @click="copyBookmarklet"
+          >
+            <Copy class="h-4 w-4" />
+            {{ copiedBookmarklet ? 'Copied!' : 'Copy bookmarklet URL' }}
           </button>
         </div>
       </div>

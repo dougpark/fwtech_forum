@@ -239,6 +239,42 @@ watch(() => route.query.q, (nextQ) => {
   }
 });
 
+function formatBookmarkletBody(rawUrl: string, rawTitle: string, rawQuote: string): string {
+  const parts: string[] = [];
+  const quote = rawQuote.trim();
+  const url = rawUrl.trim();
+  const title = rawTitle.trim();
+
+  if (quote) {
+    const quoted = quote
+      .split(/\r?\n/)
+      .map((line) => `> ${line}`)
+      .join('\n');
+    parts.push(quoted);
+  }
+  if (/^https?:\/\//i.test(url)) {
+    const safeLabel = (title || url).replace(/[[\]]/g, '\\$&');
+    parts.push(`Source: [${safeLabel}](${url})`);
+  }
+  return parts.length ? `${parts.join('\n\n')}\n\n` : '';
+}
+
+function applyNewTopicQuery() {
+  if (route.query.new !== '1') return;
+  const qTitle = typeof route.query.title === 'string' ? route.query.title.trim().slice(0, 160) : '';
+  const qUrl = typeof route.query.url === 'string' ? route.query.url.trim() : '';
+  const qQuote = typeof route.query.quote === 'string' ? route.query.quote.trim().slice(0, 2000) : '';
+
+  openNewTopic();
+  newTitle.value = qTitle;
+  newBody.value = formatBookmarkletBody(qUrl, qTitle, qQuote);
+
+  // Clean the URL so refreshing doesn't re-open the draft.
+  const nextQuery: Record<string, string> = {};
+  if (activeCategorySlug.value) nextQuery.category = activeCategorySlug.value;
+  router.replace({ path: '/forum', query: nextQuery });
+}
+
 onMounted(async () => {
   if (typeof route.query.category === 'string') {
     activeCategorySlug.value = route.query.category;
@@ -248,6 +284,7 @@ onMounted(async () => {
     searchInput.value = activeSearchQuery.value;
   }
   await Promise.all([loadCategories(), loadWelcome()]);
+  applyNewTopicQuery();
   await loadTopics();
 });
 </script>
