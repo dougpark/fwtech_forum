@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { Bell, Check, ChevronDown, Clock, Home, Info, LifeBuoy, LogIn, LogOut, MessageSquare, Palette, Plus, Save, Search, Settings, ShieldCheck, Trash2, UserRound, X } from 'lucide-vue-next';
+import { Bell, Check, ChevronDown, Clock, Home, Info, LifeBuoy, LogIn, LogOut, MessageSquare, Palette, Search, Settings, ShieldCheck, X } from 'lucide-vue-next';
 import { useRoute, useRouter } from 'vue-router';
 import { useTheme } from './composables/useTheme';
 import { signOutAndClearBrowserData } from './lib/session';
@@ -29,7 +29,6 @@ const { theme, themeOptions, applyTheme } = useTheme();
 const { siteName, loadSiteSettings } = useSiteSettings();
 const envInfo = useEnvironmentBanner();
 const isAccountMenuOpen = ref(false);
-const isAccountPanelOpen = ref(false);
 const isAboutModalOpen = ref(false);
 const headerSearch = ref('');
 const unreadNotifications = ref(0);
@@ -42,13 +41,6 @@ const recentNotifications = ref<Array<{
   actorName: string;
   isRead: boolean;
 }>>([]);
-const profileFullName = ref('');
-const profileName = ref('');
-const loginEmails = ref<string[]>([]);
-const isLoadingEmails = ref(false);
-const isSavingEmails = ref(false);
-const emailPanelError = ref('');
-const emailPanelSaved = ref(false);
 
 const showLastActiveBanner = ref(false);
 const lastActiveText = ref('');
@@ -113,26 +105,6 @@ function formatLastActive(dateStr: string): string {
   return `${dateFormatted} at ${timeString}`;
 }
 
-async function openAccountPanel() {
-  isAccountMenuOpen.value = false;
-  isAccountPanelOpen.value = true;
-  isLoadingEmails.value = true;
-  emailPanelError.value = '';
-  emailPanelSaved.value = false;
-  profileFullName.value = user.value?.fullName ?? '';
-  profileName.value = user.value?.displayName && user.value.displayName !== user.value.email ? user.value.displayName : (user.value?.fullName ?? '');
-  try {
-    const response = await fetch('/api/account/login-emails');
-    const data = await response.json() as { error?: string; emails: string[] };
-    if (!response.ok) throw new Error(data.error ?? 'Unable to load Login Emails.');
-    loginEmails.value = data.emails;
-  } catch (error) {
-    emailPanelError.value = error instanceof Error ? error.message : 'Unable to load Login Emails.';
-  } finally {
-    isLoadingEmails.value = false;
-  }
-}
-
 function toggleAccountMenu() {
   isNotifMenuOpen.value = false;
   isAccountMenuOpen.value = !isAccountMenuOpen.value;
@@ -181,44 +153,6 @@ async function openNotificationFromHeader(item: { id: number; topicId: number | 
 function submitHeaderSearch() {
   const q = headerSearch.value.trim();
   router.push(q ? { path: '/forum', query: { q } } : { path: '/forum' });
-}
-
-function addLoginEmail() {
-  loginEmails.value.push('');
-}
-
-async function saveAccount() {
-  isSavingEmails.value = true;
-  emailPanelError.value = '';
-  emailPanelSaved.value = false;
-  try {
-    const profileResponse = await fetch('/api/account/profile', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fullName: profileFullName.value, displayName: profileName.value }),
-    });
-    const profile = await profileResponse.json() as { error?: string; fullName?: string | null; displayName?: string | null };
-    if (!profileResponse.ok) throw new Error(profile.error ?? 'Unable to save your name.');
-    if (user.value) {
-      user.value.fullName = profile.fullName ?? null;
-      if (profile.displayName) user.value.displayName = profile.displayName;
-      profileName.value = profile.displayName ?? '';
-    }
-
-    const response = await fetch('/api/account/login-emails', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ emails: loginEmails.value }),
-    });
-    const data = await response.json() as { error?: string; emails: string[] };
-    if (!response.ok) throw new Error(data.error ?? 'Unable to save Login Emails.');
-    loginEmails.value = data.emails;
-    emailPanelSaved.value = true;
-  } catch (error) {
-    emailPanelError.value = error instanceof Error ? error.message : 'Unable to save account settings.';
-  } finally {
-    isSavingEmails.value = false;
-  }
 }
 
 async function switchAccount() {
@@ -392,16 +326,6 @@ watch(siteName, (value) => { document.title = value; }, { immediate: true });
                 About
               </button>
 
-              <button
-                type="button"
-                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-content hover:bg-surface-hover"
-                role="menuitem"
-                @click="openAccountPanel"
-              >
-                <UserRound class="h-4 w-4 text-success" />
-                My Account
-              </button>
-
               <RouterLink
                 v-if="user.matched"
                 to="/settings"
@@ -410,7 +334,7 @@ watch(siteName, (value) => { document.title = value; }, { immediate: true });
                 @click="isAccountMenuOpen = false"
               >
                 <Settings class="h-4 w-4 text-accent" />
-                Forum Settings
+                Settings
               </RouterLink>
 
               <RouterLink
@@ -503,44 +427,6 @@ watch(siteName, (value) => { document.title = value; }, { immediate: true });
         </div>
       </div>
     </Transition>
-
-    <div v-if="isAccountPanelOpen" class="fixed inset-0 z-40 bg-[#1f1f1f]/20" @click="isAccountPanelOpen = false">
-      <section
-        class="absolute right-4 top-16 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-theme-border bg-surface p-5 shadow-xl sm:right-8"
-        aria-label="Account settings"
-        @click.stop
-      >
-        <div class="flex items-start justify-between gap-4">
-          <h2 class="font-semibold">My Account</h2>
-          <button type="button" class="rounded-full p-1 text-content-muted hover:bg-surface-hover" aria-label="Close account settings" @click="isAccountPanelOpen = false"><X class="h-4 w-4" /></button>
-        </div>
-        <p v-if="isLoadingEmails" class="py-6 text-sm text-content-muted">Loading...</p>
-        <div v-else class="mt-4 space-y-2">
-          <div v-if="user?.email" class="rounded-xl border border-theme-border bg-app-bg/60 px-3 py-2">
-            <p class="text-xs font-medium text-content-muted">Primary email (private)</p>
-            <p class="truncate text-sm font-medium text-content">{{ user.email }}</p>
-          </div>
-
-          <label for="profile-full-name" class="block pt-1 text-sm font-medium text-content">Full name</label>
-          <input id="profile-full-name" v-model="profileFullName" type="text" required maxlength="100" placeholder="Jane Smith" class="w-full rounded-xl border border-theme-border bg-surface px-3 py-2 text-base text-content focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 sm:text-sm" />
-
-          <label for="profile-name" class="block pt-2 text-sm font-medium text-content">Display name</label>
-          <input id="profile-name" v-model="profileName" type="text" maxlength="100" placeholder="Defaults to your full name" class="w-full rounded-xl border border-theme-border bg-surface px-3 py-2 text-base text-content focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 sm:text-sm" />
-          <p class="text-xs text-content-muted">Shown on your posts and replies instead of your email address.</p>
-
-          <h3 class="pt-3 text-sm font-medium text-content">Sign-in alias emails</h3>
-          <p class="text-xs text-content-muted">Add another email address (like a work email) that you can also use to sign in. It stays private.</p>
-          <div v-for="(_, index) in loginEmails" :key="index" class="flex items-center gap-2">
-            <input v-model="loginEmails[index]" type="email" placeholder="work@example.com" class="min-w-0 flex-1 rounded-xl border border-theme-border bg-surface px-3 py-2 text-base text-content focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 sm:text-sm" />
-            <button type="button" class="rounded-full p-2 text-danger hover:bg-danger-subtle" aria-label="Remove Login Email" @click="loginEmails.splice(index, 1)"><Trash2 class="h-4 w-4" /></button>
-          </div>
-          <button type="button" class="inline-flex items-center gap-1 text-sm font-medium text-accent" @click="addLoginEmail"><Plus class="h-4 w-4" /> Add email</button>
-          <p v-if="emailPanelError" class="rounded-xl bg-danger-subtle p-2 text-xs text-danger">{{ emailPanelError }}</p>
-          <p v-if="emailPanelSaved" class="rounded-xl bg-success-subtle p-2 text-xs text-success">Account saved.</p>
-          <button type="button" :disabled="isSavingEmails" class="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:opacity-90 disabled:opacity-60" @click="saveAccount"><Save class="h-4 w-4" /> {{ isSavingEmails ? 'Saving...' : 'Save' }}</button>
-        </div>
-      </section>
-    </div>
 
     <main class="max-w-5xl mx-auto px-4 pt-6 pb-24 sm:px-8 md:pb-6">
       <router-view />
