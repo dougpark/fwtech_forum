@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { Activity, Ban, Inbox, MailPlus, ShieldCheck, UserCheck, Users } from 'lucide-vue-next';
+import { Activity, Ban, HardDrive, Inbox, MailPlus, ShieldCheck, UserCheck, Users } from 'lucide-vue-next';
 
 interface AdminStatus {
   loginAccounts: number;
@@ -13,16 +13,36 @@ interface AdminStatus {
   wau: number;
   mau: number;
   qau: number;
+  storage?: {
+    imageCount: number;
+    pdfCount: number;
+    totalBytes: number;
+  };
 }
 
 const status = ref<AdminStatus | null>(null);
 const isLoading = ref(true);
 const error = ref('');
 
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(1)} KB`;
+  const mb = kb / 1024;
+  if (mb < 1024) return `${mb.toFixed(1)} MB`;
+  return `${(mb / 1024).toFixed(2)} GB`;
+}
+
 const activeUsersSummary = computed(() => {
   const s = status.value;
   if (!s) return '';
   return `24h: ${s.dau.toLocaleString()} | 7d: ${s.wau.toLocaleString()} | 30d: ${s.mau.toLocaleString()} | 90d: ${s.qau.toLocaleString()}`;
+});
+
+const storageSummary = computed(() => {
+  const st = status.value?.storage;
+  if (!st) return 'Images: 0 | PDFs: 0 | Size: 0 B';
+  return `Images: ${st.imageCount.toLocaleString()} | PDFs: ${st.pdfCount.toLocaleString()} | Size: ${formatBytes(st.totalBytes)}`;
 });
 
 const rows = computed(() => [
@@ -85,7 +105,7 @@ onMounted(loadStatus);
       <div
         v-for="row in rows"
         :key="row.label"
-        class="flex items-center justify-between gap-4 border-b border-theme-border px-5 py-4 last:border-b-0 sm:px-6"
+        class="flex items-center justify-between gap-4 border-b border-theme-border px-5 py-4 sm:px-6"
       >
         <div class="flex min-w-0 items-center gap-3">
           <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent/10 text-accent">
@@ -94,6 +114,15 @@ onMounted(loadStatus);
           <span class="min-w-0 text-sm font-medium text-content sm:text-base">{{ row.label }}</span>
         </div>
         <strong class="text-2xl font-semibold tabular-nums text-content">{{ row.value.toLocaleString() }}</strong>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
+        <div class="flex min-w-0 items-center gap-3">
+          <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent/10 text-accent">
+            <HardDrive class="h-5 w-5" />
+          </span>
+          <span class="min-w-0 text-sm font-medium text-content sm:text-base">R2 Storage</span>
+        </div>
+        <strong class="text-sm font-semibold tabular-nums text-content sm:text-base">{{ storageSummary }}</strong>
       </div>
     </div>
   </section>

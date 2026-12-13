@@ -6,6 +6,32 @@ import { requireAnyAdminRole, requireAuth, type AppEnv } from '../../middleware/
 
 const adminStatus = new Hono<AppEnv>();
 
+const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif)$/i;
+
+async function getR2StorageStats(bucket: R2Bucket | undefined) {
+    let imageCount = 0;
+    let pdfCount = 0;
+    let totalBytes = 0;
+    if (!bucket) return { imageCount, pdfCount, totalBytes };
+
+    try {
+        let cursor: string | undefined;
+        for (let page = 0; page < 20; page++) {
+            const listing = await bucket.list({ prefix: 'forum/', cursor, limit: 1000 });
+            for (const obj of listing.objects) {
+                totalBytes += obj.size ?? 0;
+                if (obj.key.toLowerCase().endsWith('.pdf')) pdfCount += 1;
+                else if (IMAGE_EXT_RE.test(obj.key)) imageCount += 1;
+            }
+            if (!listing.truncated || !listing.cursor) break;
+            cursor = listing.cursor;
+        }
+    } catch (err) {
+        console.error('[admin-status] R2 list failed', err);
+    }
+    return { imageCount, pdfCount, totalBytes };
+}
+
 adminStatus.get('/status', requireAuth(), requireAnyAdminRole(), async (c) => {
     const db = getDb(c);
     const nowSec = Math.floor(Date.now() / 1000);
@@ -14,7 +40,7 @@ adminStatus.get('/status', requireAuth(), requireAnyAdminRole(), async (c) => {
     const monthAgoSec = nowSec - 30 * 24 * 60 * 60;
     const quarterAgoSec = nowSec - 90 * 24 * 60 * 60;
     const count = sql<number>`count(*)`;
-    const [userCount, memberCount, staffCount, suspendedCount, aliasLoginCount, openAccessRequestCount, active] = await Promise.all([
+    const [userCount, memberCount, staffCount, suspendedCount, aliasLoginCount, openAccessRequestCount, active, storage] = await Promise.all([
         db.select({ count }).from(users).get(),
         db.select({ count }).from(users).where(or(eq(users.isMember, true), eq(users.isOwner, true), eq(users.isAdmin, true), eq(users.isEditor, true))).get(),
         db.select({ count }).from(users).where(or(eq(users.isOwner, true), eq(users.isAdmin, true), eq(users.isEditor, true))).get(),
@@ -27,6 +53,7 @@ adminStatus.get('/status', requireAuth(), requireAnyAdminRole(), async (c) => {
             mau: sql<number>`count(distinct case when ${sessions.lastSeenAt} >= ${monthAgoSec} then ${sessions.userId} end)`,
             qau: sql<number>`count(distinct case when ${sessions.lastSeenAt} >= ${quarterAgoSec} then ${sessions.userId} end)`,
         }).from(sessions).where(sql`${sessions.lastSeenAt} >= ${quarterAgoSec}`).get(),
+        getR2StorageStats(c.env.BUCKET),
     ]);
 
     return c.json({
@@ -40,6 +67,7 @@ adminStatus.get('/status', requireAuth(), requireAnyAdminRole(), async (c) => {
         wau: active?.wau ?? 0,
         mau: active?.mau ?? 0,
         qau: active?.qau ?? 0,
+        storage,
     });
 });
 
